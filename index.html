@@ -691,12 +691,111 @@ function rebuildStationOverlay() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// PARALLEL LINE OFFSET SYSTEM
+// ─────────────────────────────────────────────────────────────────────────────
+const PARALLEL_PX = 3; // pixels between co-routed lines
+const MAX_HALF_WIDTH = 7; // max total half-width in pixels
+
+function applyPolylineOffset(stations, offsetPx) {
+  if (!offsetPx) return stations.map(s => [s[0], s[1]]);
+  const zoom = map.getZoom();
+  const pts = stations.map(s => [s[0], s[1]]);
+  return pts.map((pt, i) => {
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(pts.length - 1, i + 1)];
+    const pa = map.project(prev, zoom);
+    const pb = map.project(next, zoom);
+    const dx = pb.x - pa.x, dy = pb.y - pa.y;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (!len) return pt;
+    // Perpendicular clockwise = (dy, -dx) normalised
+    const nx = (dy / len) * offsetPx, ny = (-dx / len) * offsetPx;
+    const pp = map.project(pt, zoom);
+    const up = map.unproject([pp.x + nx, pp.y + ny], zoom);
+    return [up.lat, up.lng];
+  });
+}
+
+function computeVisibleLineOffsets() {
+  const visLines = [];
+  LINES.forEach(l => { if (state[l.id]?.visible) visLines.push({line:l, id:l.id}); });
+  SHINKANSEN.forEach(l => { if (skState[l.id]?.visible) visLines.push({line:l, id:l.id}); });
+  AIRPORT_LINES.forEach(l => { if (apState[l.id]?.visible) visLines.push({line:l, id:l.id}); });
+
+  // Segment index: "nameA||nameB" → [lineId, ...]
+  const segIdx = {};
+  visLines.forEach(({line, id}) => {
+    for (let i = 0; i < line.stations.length - 1; i++) {
+      const a = line.stations[i][2], b = line.stations[i + 1][2];
+      const key = a < b ? `${a}||${b}` : `${b}||${a}`;
+      if (!segIdx[key]) segIdx[key] = [];
+      if (!segIdx[key].includes(id)) segIdx[key].push(id);
+    }
+  });
+
+  // BFS: group lines that share ≥1 segment
+  const visited = new Set();
+  const groups = [];
+  visLines.forEach(({id}) => {
+    if (visited.has(id)) return;
+    const group = [id];
+    visited.add(id);
+    const queue = [id];
+    while (queue.length) {
+      const curr = queue.shift();
+      const currLine = visLines.find(l => l.id === curr)?.line;
+      if (!currLine) continue;
+      for (let i = 0; i < currLine.stations.length - 1; i++) {
+        const a = currLine.stations[i][2], b = currLine.stations[i + 1][2];
+        const key = a < b ? `${a}||${b}` : `${b}||${a}`;
+        (segIdx[key] || []).forEach(otherId => {
+          if (!visited.has(otherId)) { visited.add(otherId); group.push(otherId); queue.push(otherId); }
+        });
+      }
+    }
+    groups.push(group);
+  });
+
+  // Assign pixel offsets within each group, capped to MAX_HALF_WIDTH
+  const offsets = {};
+  visLines.forEach(({id}) => offsets[id] = 0);
+  groups.forEach(group => {
+    if (group.length <= 1) return;
+    const N = group.length;
+    const step = Math.min(PARALLEL_PX, (MAX_HALF_WIDTH * 2) / (N - 1));
+    group.forEach((id, i) => { offsets[id] = (i - (N - 1) / 2) * step; });
+  });
+  return offsets;
+}
+
+function rebuildVisibleLineLayers() {
+  const offsets = computeVisibleLineOffsets();
+  LINES.forEach(line => {
+    const s = state[line.id];
+    if (s.layer) { map.removeLayer(s.layer); s.layer = null; }
+    if (s.visible) { s.layer = buildLayer(line, offsets[line.id] || 0); s.layer.addTo(map); }
+  });
+  SHINKANSEN.forEach(line => {
+    const s = skState[line.id];
+    if (s.layer) { map.removeLayer(s.layer); s.layer = null; }
+    if (s.visible) { s.layer = buildShinkansenLayer(line, offsets[line.id] || 0); s.layer.addTo(map); }
+  });
+  AIRPORT_LINES.forEach(line => {
+    const s = apState[line.id];
+    if (s.layer) { map.removeLayer(s.layer); s.layer = null; }
+    if (s.visible) { s.layer = buildAirportLayer(line, offsets[line.id] || 0); s.layer.addTo(map); }
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // MAP SETUP
 // ─────────────────────────────────────────────────────────────────────────────
 const map = L.map('map',{center:[36.5,138.0],zoom:6,zoomControl:true});
 L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
   attribution:'© OpenStreetMap © CARTO',subdomains:'abcd',maxZoom:19
 }).addTo(map);
+
+map.on('zoomend', () => { rebuildVisibleLineLayers(); rebuildStationOverlay(); });
 
 const state = {};
 LINES.forEach(l=>{ state[l.id]={visible:false,layer:null}; });
@@ -709,9 +808,9 @@ AIRPORT_LINES.forEach(l=>{ apState[l.id]={visible:false,layer:null}; });
 // RENDER LINE
 // ─────────────────────────────────────────────────────────────────────────────
 
-function buildShinkansenLayer(line) {
+function buildShinkansenLayer(line, offsetPx = 0) {
   const g = L.layerGroup();
-  const coords = line.stations.map(s=>[s[0],s[1]]);
+  const coords = applyPolylineOffset(line.stations, offsetPx);
 
   // Outer glow (wide, semi-transparent)
   L.polyline(coords, {
@@ -760,18 +859,10 @@ function buildShinkansenLayer(line) {
 }
 
 function toggleShinkansen(id) {
-  const line = SHINKANSEN.find(l=>l.id===id);
-  if (!line) return;
-  const s = skState[id];
-  if (s.visible) {
-    s.visible = false;
-    if (s.layer) map.removeLayer(s.layer);
-  } else {
-    s.visible = true;
-    if (!s.layer) s.layer = buildShinkansenLayer(line);
-    s.layer.addTo(map);
-  }
+  if (!SHINKANSEN.find(l=>l.id===id)) return;
+  skState[id].visible = !skState[id].visible;
   updateShinkansenUI(id);
+  rebuildVisibleLineLayers();
   rebuildStationOverlay();
 }
 
@@ -794,9 +885,9 @@ function updateShinkansenUI(id) {
   if (item) item.style.opacity = skState[id].visible ? '1' : '0.75';
 }
 
-function buildAirportLayer(line) {
+function buildAirportLayer(line, offsetPx = 0) {
   const g = L.layerGroup();
-  const coords = line.stations.map(s=>[s[0],s[1]]);
+  const coords = applyPolylineOffset(line.stations, offsetPx);
 
   // Dashed outer glow
   L.polyline(coords, {
@@ -841,18 +932,10 @@ function buildAirportLayer(line) {
 }
 
 function toggleAirport(id) {
-  const line = AIRPORT_LINES.find(l=>l.id===id);
-  if (!line) return;
-  const s = apState[id];
-  if (s.visible) {
-    s.visible = false;
-    if (s.layer) map.removeLayer(s.layer);
-  } else {
-    s.visible = true;
-    if (!s.layer) s.layer = buildAirportLayer(line);
-    s.layer.addTo(map);
-  }
+  if (!AIRPORT_LINES.find(l=>l.id===id)) return;
+  apState[id].visible = !apState[id].visible;
   updateAirportUI(id);
+  rebuildVisibleLineLayers();
   rebuildStationOverlay();
 }
 
@@ -875,9 +958,9 @@ function updateAirportUI(id) {
   if (item) item.style.opacity = apState[id].visible ? '1' : '0.75';
 }
 
-function buildLayer(line){
+function buildLayer(line, offsetPx = 0){
   const g = L.layerGroup();
-  const coords = line.stations.map(s=>[s[0],s[1]]);
+  const coords = applyPolylineOffset(line.stations, offsetPx);
 
   // Line
   L.polyline(coords,{color:line.color,weight:3.5,opacity:0.92,lineJoin:'round',lineCap:'round'}).addTo(g);
@@ -905,18 +988,10 @@ function buildLayer(line){
 }
 
 function toggleLine(id){
-  const line = LINES.find(l=>l.id===id);
-  if(!line) return;
-  const s = state[id];
-  if(s.visible){
-    s.visible=false;
-    if(s.layer){ map.removeLayer(s.layer); }
-  } else {
-    s.visible=true;
-    if(!s.layer){ s.layer=buildLayer(line); }
-    s.layer.addTo(map);
-  }
+  if(!LINES.find(l=>l.id===id)) return;
+  state[id].visible = !state[id].visible;
   updateUI(id);
+  rebuildVisibleLineLayers();
   rebuildStationOverlay();
 }
 
@@ -1054,42 +1129,10 @@ function updateUI(id){
 // CONTROLS
 // ─────────────────────────────────────────────────────────────────────────────
 function toggleAll(show){
-  LINES.forEach(line=>{
-    const s=state[line.id];
-    if(show&&!s.visible){
-      s.visible=true;
-      if(!s.layer) s.layer=buildLayer(line);
-      s.layer.addTo(map);
-    } else if(!show&&s.visible){
-      s.visible=false;
-      if(s.layer) map.removeLayer(s.layer);
-    }
-    updateUI(line.id);
-  });
-  SHINKANSEN.forEach(line=>{
-    const s=skState[line.id];
-    if(show&&!s.visible){
-      s.visible=true;
-      if(!s.layer) s.layer=buildShinkansenLayer(line);
-      s.layer.addTo(map);
-    } else if(!show&&s.visible){
-      s.visible=false;
-      if(s.layer) map.removeLayer(s.layer);
-    }
-    updateShinkansenUI(line.id);
-  });
-  AIRPORT_LINES.forEach(line=>{
-    const s=apState[line.id];
-    if(show&&!s.visible){
-      s.visible=true;
-      if(!s.layer) s.layer=buildAirportLayer(line);
-      s.layer.addTo(map);
-    } else if(!show&&s.visible){
-      s.visible=false;
-      if(s.layer) map.removeLayer(s.layer);
-    }
-    updateAirportUI(line.id);
-  });
+  LINES.forEach(line=>{ state[line.id].visible=show; updateUI(line.id); });
+  SHINKANSEN.forEach(line=>{ skState[line.id].visible=show; updateShinkansenUI(line.id); });
+  AIRPORT_LINES.forEach(line=>{ apState[line.id].visible=show; updateAirportUI(line.id); });
+  rebuildVisibleLineLayers();
   rebuildStationOverlay();
 }
 
@@ -1127,15 +1170,11 @@ function filterLines(q){
 // ─────────────────────────────────────────────────────────────────────────────
 buildStationMap();
 buildSidebar();
-// Auto-show Yamanote as demo
-toggleLine('jy');
-// Auto-show all Shinkansen (bypass toggle to avoid N overlay rebuilds; rebuild once after)
-SHINKANSEN.forEach(line => {
-  skState[line.id].visible = true;
-  skState[line.id].layer = buildShinkansenLayer(line);
-  skState[line.id].layer.addTo(map);
-  updateShinkansenUI(line.id);
-});
+// Set initial visibility, then do one unified rebuild (avoids N redundant rebuilds)
+state['jy'].visible = true;
+updateUI('jy');
+SHINKANSEN.forEach(line => { skState[line.id].visible = true; updateShinkansenUI(line.id); });
+rebuildVisibleLineLayers();
 rebuildStationOverlay();
 document.getElementById('stxt').textContent=`${LINES.length+SHINKANSEN.length+AIRPORT_LINES.length} lines · ${[...LINES,...SHINKANSEN,...AIRPORT_LINES].reduce((s,l)=>s+l.stations.length,0)} stations`;
 </script>
