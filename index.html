@@ -86,6 +86,11 @@ rt{font-size:7.5px;color:#8890aa;font-weight:400;letter-spacing:0.03em;user-sele
 }
 .stt{background:#0f111a!important;border:1px solid #2a2d3e!important;border-radius:6px!important;padding:4px 9px!important;font-family:'Inter',sans-serif;font-size:12px;color:#e2e4ef!important;box-shadow:0 4px 14px rgba(0,0,0,.6)!important;white-space:nowrap;}
 .stt::before{display:none!important;}
+/* Transparent wrapper — rich tooltip content provides its own styling */
+.stt-wrap{background:transparent!important;border:none!important;padding:0!important;box-shadow:none!important;max-width:280px!important;}
+.stt-wrap::before{display:none!important;}
+/* Shared station divIcon — remove default Leaflet marker chrome */
+.shared-station-icon{background:none!important;border:none!important;}
 </style>
 </head>
 <body>
@@ -245,10 +250,11 @@ const LINES = [
   [35.6750,139.7783,'Shin-Kiba'],[35.6453,139.8086,'Shinonome'],[35.6338,139.8572,'Shin-Kiba'],
 ]},
 {id:'z',name:'Hanzōmon Line',ja:`<ruby>半蔵門線<rt>はんぞうもんせん</rt></ruby>`,op:'Tokyo Metro',color:'#8F76D6',group:'Tokyo Metro',stations:[
-  [35.6580,139.7016,'Shibuya'],[35.6589,139.7078,'Omote-sando'],[35.6736,139.7266,'Aoyama-Itchome'],
-  [35.6736,139.7480,'Nagatacho'],[35.6812,139.7671,'Hanzomon'],[35.6924,139.7434,'Kojimachi'],
-  [35.7019,139.7493,'Kudan-Shita'],[35.6950,139.7684,'Jimbocho'],[35.6924,139.7805,'Shin-Ochanomizu'],
-  [35.7126,139.7957,'Ogawamachi'],[35.543,139.4586,'Chuo-Rinkan'],
+  [35.6580,139.7016,'Shibuya'],[35.6659,139.7121,'Omote-sando'],[35.6712,139.7265,'Aoyama-Itchome'],
+  [35.6737,139.7432,'Nagatacho'],[35.6815,139.7444,'Hanzomon'],[35.6907,139.7452,'Kojimachi'],
+  [35.6962,139.7497,'Kudanshita'],[35.6966,139.7588,'Jimbocho'],[35.6820,139.7760,'Suitengumae'],
+  [35.6775,139.7952,'Kiyosumi-Shirakawa'],[35.6918,139.8218,'Sumiyoshi'],
+  [35.6960,139.8147,'Kinshicho'],[35.7103,139.8136,'Oshiage'],
 ]},
 {id:'n',name:'Namboku Line',ja:`<ruby>南北線<rt>なんぼくせん</rt></ruby>`,op:'Tokyo Metro',color:'#00AC9B',group:'Tokyo Metro',stations:[
   [35.6197,139.7283,'Meguro'],[35.6339,139.7157,'Shirokanedai'],[35.6421,139.7306,'Shirokane-Takanawa'],
@@ -595,6 +601,96 @@ const AIRPORT_LINES = [
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
+// STATION LINE INDEX & SHARED MARKER SYSTEM
+// ─────────────────────────────────────────────────────────────────────────────
+const stationLineMap = {};
+
+function buildStationMap() {
+  [...LINES, ...SHINKANSEN, ...AIRPORT_LINES].forEach(line => {
+    line.stations.forEach(s => {
+      const name = s[2];
+      if (!stationLineMap[name]) stationLineMap[name] = [];
+      if (!stationLineMap[name].find(e => e.id === line.id))
+        stationLineMap[name].push({id: line.id, name: line.name, color: line.color, op: line.op});
+    });
+  });
+}
+
+function getVisibleLinesForStation(name) {
+  return (stationLineMap[name] || []).filter(l =>
+    (state[l.id] && state[l.id].visible) ||
+    (skState[l.id] && skState[l.id].visible) ||
+    (apState[l.id] && apState[l.id].visible)
+  );
+}
+
+function buildStationTooltip(name, lines) {
+  const isHub = lines.length >= 3;
+  const nameFSize = isHub ? '17px' : '15px';
+  const nameMB = isHub ? '9px' : '6px';
+  const linesHtml = lines.slice(0, 8).map(l =>
+    `<div style="display:flex;align-items:center;gap:7px;margin-bottom:3px;">` +
+    `<span style="width:14px;height:4px;border-radius:2px;background:${l.color};flex-shrink:0;display:inline-block"></span>` +
+    `<span style="font-size:11px;color:#c8cce0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:'Inter',sans-serif">${l.name}</span>` +
+    `<span style="font-size:9px;color:#555870;font-family:'Space Mono',monospace;flex-shrink:0;margin-left:4px">${l.op}</span>` +
+    `</div>`
+  ).join('');
+  const more = lines.length > 8
+    ? `<div style="font-size:10px;color:#555870;margin-top:3px;font-family:'Inter',sans-serif">+${lines.length - 8} more</div>` : '';
+  return `<div style="background:#0d0e14;border:1px solid #2a2d3e;border-radius:10px;padding:10px 14px;` +
+    `box-shadow:0 6px 24px rgba(0,0,0,.9);min-width:160px;max-width:260px;pointer-events:none">` +
+    `<div style="font-size:${nameFSize};font-weight:700;color:#fff;margin-bottom:${nameMB};line-height:1.2;font-family:'Inter',sans-serif">${name}</div>` +
+    `<div>${linesHtml}${more}</div></div>`;
+}
+
+function createSharedStationMarker(latlng, name, lines) {
+  const n = Math.min(lines.length, 5);
+  const step = 2.5, centerR = 3, pad = 3;
+  const outerR = centerR + n * step;
+  const svgSize = Math.ceil(outerR * 2 + pad * 2);
+  const cx = svgSize / 2;
+  let rings = '';
+  for (let i = 0; i < n; i++)
+    rings += `<circle cx="${cx}" cy="${cx}" r="${outerR - i * step}" fill="${lines[i].color}"/>`;
+  rings += `<circle cx="${cx}" cy="${cx}" r="${centerR}" fill="white"/>`;
+  const icon = L.divIcon({
+    html: `<svg xmlns="http://www.w3.org/2000/svg" width="${svgSize}" height="${svgSize}">${rings}</svg>`,
+    className: 'shared-station-icon',
+    iconSize: [svgSize, svgSize],
+    iconAnchor: [cx, cx]
+  });
+  const marker = L.marker(latlng, {icon, zIndexOffset: 500});
+  marker.bindTooltip('', {className: 'stt-wrap', direction: 'top', offset: [0, -(Math.ceil(outerR) + 7)], opacity: 1});
+  marker.on('mouseover', function() {
+    const vl = getVisibleLinesForStation(name);
+    this.setTooltipContent(buildStationTooltip(name, vl.length ? vl : lines));
+  });
+  return marker;
+}
+
+let stationOverlayLayer = null;
+
+function rebuildStationOverlay() {
+  if (stationOverlayLayer) map.removeLayer(stationOverlayLayer);
+  stationOverlayLayer = L.layerGroup();
+  const processed = new Set();
+  [...LINES, ...SHINKANSEN, ...AIRPORT_LINES].forEach(line => {
+    const vis = (state[line.id] && state[line.id].visible) ||
+                (skState[line.id] && skState[line.id].visible) ||
+                (apState[line.id] && apState[line.id].visible);
+    if (!vis) return;
+    line.stations.forEach(s => {
+      const name = s[2];
+      if (processed.has(name)) return;
+      processed.add(name);
+      const vl = getVisibleLinesForStation(name);
+      if (vl.length >= 2) createSharedStationMarker([s[0], s[1]], name, vl).addTo(stationOverlayLayer);
+    });
+  });
+  stationOverlayLayer.addTo(map);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // MAP SETUP
 // ─────────────────────────────────────────────────────────────────────────────
 const map = L.map('map',{center:[36.5,138.0],zoom:6,zoomControl:true});
@@ -652,10 +748,11 @@ function buildShinkansenLayer(line) {
       opacity: 1,
       fillOpacity: 1,
     });
-    marker.bindTooltip(
-      `<b style="color:${line.color}">⬦ ${s[2]}</b><br/><span style="font-size:10px;opacity:.7">${line.name}</span>`,
-      {className:'stt', direction:'top', offset:[0,-8]}
-    );
+    marker.bindTooltip('', {className:'stt-wrap', direction:'top', offset:[0,-10], opacity:1});
+    marker.on('mouseover', function() {
+      const vl = getVisibleLinesForStation(s[2]);
+      this.setTooltipContent(buildStationTooltip(s[2], vl.length ? vl : [{id:line.id,name:line.name,color:line.color,op:line.op}]));
+    });
     marker.addTo(g);
   });
 
@@ -675,6 +772,7 @@ function toggleShinkansen(id) {
     s.layer.addTo(map);
   }
   updateShinkansenUI(id);
+  rebuildStationOverlay();
 }
 
 function updateShinkansenUI(id) {
@@ -730,10 +828,12 @@ function buildAirportLayer(line) {
       opacity: 1,
       fillOpacity: 1,
     });
-    const label = isAirport
-      ? `<b style="color:${line.color}">✈ ${s[2]}</b><br/><span style="font-size:10px;opacity:.7">${line.name}</span>`
-      : `<b>${s[2]}</b><br/><span style="font-size:10px;opacity:.7">${line.name}</span>`;
-    marker.bindTooltip(label, {className:'stt', direction:'top', offset:[0, isAirport ? -10 : -7]});
+    marker.bindTooltip('', {className:'stt-wrap', direction:'top', offset:[0, isAirport ? -12 : -8], opacity:1});
+    marker.on('mouseover', function() {
+      const vl = getVisibleLinesForStation(s[2]);
+      const fallback = [{id:line.id, name:(isAirport ? '✈ ' : '') + line.name, color:line.color, op:line.op}];
+      this.setTooltipContent(buildStationTooltip(s[2], vl.length ? vl : fallback));
+    });
     marker.addTo(g);
   });
 
@@ -753,6 +853,7 @@ function toggleAirport(id) {
     s.layer.addTo(map);
   }
   updateAirportUI(id);
+  rebuildStationOverlay();
 }
 
 function updateAirportUI(id) {
@@ -792,7 +893,11 @@ function buildLayer(line){
       radius:4,fillColor:'#ffffff',color:line.color,weight:2,opacity:1,fillOpacity:.95
     });
     const nameEn = s[2]||'';
-    marker.bindTooltip(`<b>${nameEn}</b>`,{className:'stt',direction:'top',offset:[0,-6]});
+    marker.bindTooltip('',{className:'stt-wrap',direction:'top',offset:[0,-8],opacity:1});
+    marker.on('mouseover',function(){
+      const vl=getVisibleLinesForStation(nameEn);
+      this.setTooltipContent(buildStationTooltip(nameEn,vl.length?vl:[{id:line.id,name:line.name,color:line.color,op:line.op}]));
+    });
     marker.addTo(g);
   });
 
@@ -812,6 +917,7 @@ function toggleLine(id){
     s.layer.addTo(map);
   }
   updateUI(id);
+  rebuildStationOverlay();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -984,6 +1090,7 @@ function toggleAll(show){
     }
     updateAirportUI(line.id);
   });
+  rebuildStationOverlay();
 }
 
 function fitAll(){
@@ -1018,16 +1125,18 @@ function filterLines(q){
 // ─────────────────────────────────────────────────────────────────────────────
 // INIT
 // ─────────────────────────────────────────────────────────────────────────────
+buildStationMap();
 buildSidebar();
 // Auto-show Yamanote as demo
 toggleLine('jy');
-// Auto-show all Shinkansen
+// Auto-show all Shinkansen (bypass toggle to avoid N overlay rebuilds; rebuild once after)
 SHINKANSEN.forEach(line => {
   skState[line.id].visible = true;
   skState[line.id].layer = buildShinkansenLayer(line);
   skState[line.id].layer.addTo(map);
   updateShinkansenUI(line.id);
 });
+rebuildStationOverlay();
 document.getElementById('stxt').textContent=`${LINES.length+SHINKANSEN.length+AIRPORT_LINES.length} lines · ${[...LINES,...SHINKANSEN,...AIRPORT_LINES].reduce((s,l)=>s+l.stations.length,0)} stations`;
 </script>
 </body>
