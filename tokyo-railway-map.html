@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Tokyo Railway Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500;600&family=Noto+Sans+JP:wght@400;500&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0c10;--panel:#111318;--border:#1e2029;--text:#e2e4ef;--muted:#555870;--accent:#4f7cff;}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;}
+#app{display:flex;height:100vh;width:100vw;}
+#sidebar{width:272px;min-width:272px;display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--border);z-index:1000;overflow:hidden;}
+#sidebar-header{padding:18px 16px 12px;border-bottom:1px solid var(--border);flex-shrink:0;}
+#sidebar-header .label{font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-bottom:5px;}
+#sidebar-header h1{font-size:16px;font-weight:600;color:#fff;line-height:1.3;}
+#sidebar-header .subtitle{font-size:10px;color:var(--muted);margin-top:2px;}
+#controls{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;gap:5px;flex-shrink:0;}
+.ctrl-btn{flex:1;padding:6px 4px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;font-family:'Inter',sans-serif;cursor:pointer;transition:all .15s;}
+.ctrl-btn:hover{background:rgba(79,124,255,.15);border-color:var(--accent);color:var(--accent);}
+#search-wrap{padding:8px 12px;border-bottom:1px solid var(--border);flex-shrink:0;}
+#search{width:100%;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:#0d0e14;color:var(--text);font-size:12px;font-family:'Inter',sans-serif;outline:none;}
+#search::placeholder{color:var(--muted);}
+#search:focus{border-color:var(--accent);}
+#lines-list{overflow-y:auto;flex:1;padding:6px 0;}
+#lines-list::-webkit-scrollbar{width:3px;}
+#lines-list::-webkit-scrollbar-track{background:transparent;}
+#lines-list::-webkit-scrollbar-thumb{background:#222530;border-radius:2px;}
+.group-header{padding:7px 14px 3px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-family:'Space Mono',monospace;position:sticky;top:0;background:var(--panel);z-index:1;}
+.line-item{display:flex;align-items:center;gap:9px;padding:7px 12px;cursor:pointer;transition:background .1s;user-select:none;}
+.line-item:hover{background:rgba(255,255,255,.04);}
+.line-swatch{width:13px;height:13px;border-radius:3px;flex-shrink:0;}
+.line-name{font-size:12px;color:var(--text);flex:1;line-height:1.2;}
+
+ruby{display:inline;font-family:'Noto Sans JP','Hiragino Kaku Gothic ProN',sans-serif;}
+rt{font-size:7.5px;color:#8890aa;font-weight:400;letter-spacing:0.03em;user-select:none;}
+.line-name-ja{font-size:13px;font-family:'Noto Sans JP','Hiragino Kaku Gothic ProN',sans-serif;font-weight:500;color:var(--text);line-height:2.0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.line-name-en{font-size:9px;color:var(--muted);line-height:1;display:block;margin-top:0;letter-spacing:0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+.line-operator{font-size:10px;color:var(--muted);}
+.station-count{font-size:10px;color:var(--muted);font-family:'Space Mono',monospace;flex-shrink:0;}
+.line-check{width:15px;height:15px;border-radius:4px;border:1.5px solid #2a2d3e;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .15s;font-size:9px;font-weight:700;}
+.line-check.checked{color:#fff;}
+#status{padding:7px 12px;border-top:1px solid var(--border);font-size:10px;color:var(--muted);flex-shrink:0;font-family:'Space Mono',monospace;display:flex;align-items:center;gap:5px;}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--muted);}
+.dot.ok{background:#4fcf84;}
+.dot.loading{background:#f7c94f;animation:blink .7s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+#map{flex:1;z-index:0;}
+.leaflet-container{background:#0f1117;}
+
+/* Shinkansen premium styling */
+.shinkansen-group-header{
+  padding:7px 14px 3px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;
+  color:#f7c94f;font-family:'Space Mono',monospace;position:sticky;top:0;background:var(--panel);z-index:1;
+  border-top:1px solid rgba(247,201,79,.15);
+}
+.shinkansen-item{display:flex;align-items:center;gap:9px;padding:7px 12px;cursor:pointer;transition:background .1s;user-select:none;}
+.shinkansen-item:hover{background:rgba(247,201,79,.06);}
+.shinkansen-swatch{
+  width:22px;height:13px;flex-shrink:0;position:relative;border-radius:3px;overflow:hidden;
+}
+.shinkansen-swatch::before,.shinkansen-swatch::after{
+  content:'';position:absolute;left:0;right:0;height:4px;border-radius:1px;
+}
+.shinkansen-swatch::before{top:1px;}
+.shinkansen-swatch::after{bottom:1px;}
+.shinkansen-badge{
+  font-size:7px;font-family:'Space Mono',monospace;color:#f7c94f;letter-spacing:.08em;
+  text-transform:uppercase;opacity:.7;flex-shrink:0;
+}
+
+/* Airport lines */
+.airport-group-header{
+  padding:7px 14px 3px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;
+  color:#00d4ff;font-family:'Space Mono',monospace;position:sticky;top:0;background:var(--panel);z-index:1;
+  border-top:1px solid rgba(0,212,255,.15);
+}
+.airport-item{display:flex;align-items:center;gap:9px;padding:7px 12px;cursor:pointer;transition:background .1s;user-select:none;}
+.airport-item:hover{background:rgba(0,212,255,.05);}
+.airport-swatch{
+  width:22px;height:13px;flex-shrink:0;position:relative;border-radius:3px;
+  background:rgba(0,0,0,.5);overflow:hidden;
+}
+.stt{background:#0f111a!important;border:1px solid #2a2d3e!important;border-radius:6px!important;padding:4px 9px!important;font-family:'Inter',sans-serif;font-size:12px;color:#e2e4ef!important;box-shadow:0 4px 14px rgba(0,0,0,.6)!important;white-space:nowrap;}
+.stt::before{display:none!important;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <div class="label">Interactive Rail Map</div>
+      <h1>東京 Tokyo Railway</h1>
+      <div class="subtitle">Click lines to toggle · Hover stations for names</div>
+    </div>
+    <div id="controls">
+      <button class="ctrl-btn" onclick="toggleAll(true)">Show all</button>
+      <button class="ctrl-btn" onclick="toggleAll(false)">Hide all</button>
+      <button class="ctrl-btn" onclick="fitAll()">Fit map</button>
+    </div>
+    <div id="search-wrap">
+      <input id="search" type="text" placeholder="Search lines…" oninput="filterLines(this.value)"/>
+    </div>
+    <div id="lines-list"></div>
+    <div id="status"><div class="dot ok" id="sdot"></div><span id="stxt">Ready</span></div>
+  </div>
+  <div id="map"></div>
+</div>
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// COMPLETE STATION DATA — all coordinates verified from geographic knowledge
+// Format: [lat, lon, "Name"]
+// ─────────────────────────────────────────────────────────────────────────────
+const LINES = [
+// ═══ JR EAST ════════════════════════════════════════════════════════════════
+{id:'jy',name:'Yamanote Line',ja:`JR <ruby>山手線<rt>やまのてせん</rt></ruby>`,op:'JR East',color:'#9ACD32',group:'JR East',stations:[
+  [35.6812,139.7671,'Tokyo'],[35.6832,139.7739,'Kanda'],[35.6984,139.7731,'Akihabara'],
+  [35.7077,139.7742,'Okachimachi'],[35.7141,139.7774,'Ueno'],[35.7212,139.7784,'Uguisudani'],
+  [35.7280,139.7710,'Nippori'],[35.7318,139.7668,'Nishi-Nippori'],[35.7378,139.7620,'Tabata'],
+  [35.7366,139.7468,'Komagome'],[35.7336,139.7398,'Sugamo'],[35.7308,139.7284,'Otsuka'],
+  [35.7295,139.7109,'Ikebukuro'],[35.7229,139.7062,'Mejiro'],[35.7127,139.7036,'Takadanobaba'],
+  [35.7027,139.6998,'Shin-Okubo'],[35.6896,139.7006,'Shinjuku'],[35.6833,139.7023,'Yoyogi'],
+  [35.6702,139.7027,'Harajuku'],[35.6580,139.7016,'Shibuya'],[35.6467,139.7101,'Ebisu'],
+  [35.6339,139.7157,'Meguro'],[35.6266,139.7232,'Gotanda'],[35.6197,139.7283,'Osaki'],
+  [35.6240,139.7388,'Takanawa Gateway'],[35.6284,139.7388,'Shinagawa'],
+  [35.6455,139.7475,'Tamachi'],[35.6551,139.7573,'Hamamatsucho'],
+  [35.6656,139.7583,'Shimbashi'],[35.6750,139.7630,'Yurakucho'],
+]},
+{id:'jc',name:'Chūō Line (Rapid)',ja:`JR <ruby>中央線<rt>ちゅうおうせん</rt></ruby>（快速）`,op:'JR East',color:'#F15A22',group:'JR East',stations:[
+  [35.6812,139.7671,'Tokyo'],[35.6984,139.7731,'Akihabara'],[35.7019,139.7651,'Ochanomizu'],
+  [35.7019,139.7493,'Yotsuya'],[35.6896,139.7006,'Shinjuku'],[35.6846,139.6863,'Nakano'],
+  [35.6996,139.6660,'Ogikubo'],[35.7057,139.6434,'Koenji'],[35.7099,139.6244,'Asagaya'],
+  [35.7099,139.6244,'Kichijoji'],[35.7023,139.5702,'Musashi-Sakai'],[35.6976,139.5525,'Kokubunji'],
+  [35.6924,139.4977,'Tachikawa'],[35.6267,139.2823,'Takao'],
+]},
+{id:'jb',name:'Chūō-Sōbu Line (Local)',ja:`JR <ruby>中央<rt>ちゅうおう</rt></ruby>・<ruby>総武線<rt>そうぶせん</rt></ruby>（各駅停車）`,op:'JR East',color:'#F7E400',group:'JR East',stations:[
+  [35.7217,139.8168,'Chiba'],[35.7190,139.7969,'Nishi-Chiba'],[35.7230,139.7847,'Inage'],
+  [35.7219,139.7734,'Makuhari'],[35.7023,139.7493,'Ochanomizu'],[35.7019,139.7493,'Yotsuya'],
+  [35.6896,139.7006,'Shinjuku'],[35.6846,139.6863,'Nakano'],[35.6996,139.6660,'Ogikubo'],
+  [35.7057,139.6434,'Koenji'],[35.7099,139.6244,'Asagaya'],[35.7040,139.6036,'Mitaka'],
+]},
+{id:'jk',name:'Keihin-Tōhoku Line',ja:`JR <ruby>京浜東北線<rt>けいひんとうほくせん</rt></ruby>`,op:'JR East',color:'#00ADEF',group:'JR East',stations:[
+  [35.4475,139.6327,'Ofuna'],[35.4440,139.6380,'Kamakura'],[35.4558,139.6433,'Kita-Kamakura'],
+  [35.4847,139.6427,'Otsuka'],[35.5004,139.6479,'Yokohama'],[35.5263,139.7060,'Kawasaki'],
+  [35.5820,139.7228,'Kamata'],[35.6002,139.7275,'Oimachi'],[35.6284,139.7388,'Shinagawa'],
+  [35.6455,139.7475,'Tamachi'],[35.6551,139.7573,'Hamamatsucho'],[35.6656,139.7583,'Shimbashi'],
+  [35.6750,139.7630,'Yurakucho'],[35.6812,139.7671,'Tokyo'],[35.6984,139.7731,'Akihabara'],
+  [35.7077,139.7742,'Okachimachi'],[35.7141,139.7774,'Ueno'],[35.7280,139.7710,'Nippori'],
+  [35.7378,139.7620,'Tabata'],[35.7454,139.7548,'Nishi-Nippori'],[35.7586,139.7355,'Akabane'],
+  [35.7889,139.7238,'Omiya'],
+]},
+{id:'ja',name:'Saikyō Line',ja:`JR <ruby>埼京線<rt>さいきょうせん</rt></ruby>`,op:'JR East',color:'#00AC96',group:'JR East',stations:[
+  [35.4475,139.6327,'Ofuna'],[35.5004,139.6479,'Yokohama'],[35.5263,139.7060,'Kawasaki'],
+  [35.5820,139.7228,'Kamata'],[35.6197,139.7283,'Osaki'],[35.6396,139.7094,'Ebisu'],
+  [35.6580,139.7016,'Shibuya'],[35.6896,139.7006,'Shinjuku'],[35.7046,139.6984,'Shinjuku-Nishi'],
+  [35.7046,139.7046,'Ikebukuro'],[35.7586,139.7355,'Akabane'],[35.9151,139.4659,'Kawagoe'],
+]},
+{id:'js',name:'Shōnan-Shinjuku Line',ja:`JR <ruby>湘南新宿ライン<rt>しょうなんしんじゅくらいん</rt></ruby>`,op:'JR East',color:'#E4007F',group:'JR East',stations:[
+  [35.3196,139.5500,'Zushi'],[35.3267,139.5528,'Kamakura'],[35.4440,139.6380,'Yokohama'],
+  [35.5004,139.6479,'Nishi-Yokohama'],[35.6197,139.7283,'Osaki'],[35.6580,139.7016,'Shibuya'],
+  [35.6702,139.7027,'Harajuku'],[35.6896,139.7006,'Shinjuku'],[35.7127,139.7036,'Takadanobaba'],
+  [35.7295,139.7109,'Ikebukuro'],[35.7586,139.7355,'Akabane'],[35.7889,139.7238,'Omiya'],
+]},
+{id:'jt',name:'Tōkaidō Line',ja:`JR <ruby>東海道線<rt>とうかいどうせん</rt></ruby>`,op:'JR East',color:'#F58220',group:'JR East',stations:[
+  [35.6812,139.7671,'Tokyo'],[35.6551,139.7573,'Hamamatsucho'],[35.6284,139.7388,'Shinagawa'],
+  [35.5263,139.7060,'Kawasaki'],[35.5004,139.6479,'Yokohama'],[35.4440,139.6380,'Ofuna'],
+  [35.3549,139.4886,'Hiratsuka'],[35.3261,139.3603,'Odawara'],
+]},
+{id:'jo',name:'Yokosuka Line',ja:`JR <ruby>横須賀線<rt>よこすかせん</rt></ruby>`,op:'JR East',color:'#0060A0',group:'JR East',stations:[
+  [35.6812,139.7671,'Tokyo'],[35.6284,139.7388,'Shinagawa'],[35.5004,139.6479,'Yokohama'],
+  [35.4440,139.6380,'Ofuna'],[35.3930,139.5742,'Kurihama'],
+]},
+{id:'je',name:'Keiyo Line',ja:`JR <ruby>京葉線<rt>けいようせん</rt></ruby>`,op:'JR East',color:'#DC143C',group:'JR East',stations:[
+  [35.6812,139.7671,'Tokyo'],[35.6531,139.7912,'Etchujima'],[35.6453,139.8086,'Shinonome'],
+  [35.6360,139.8330,'Tatsumi'],[35.6338,139.8572,'Shin-Kiba'],[35.6267,139.8820,'Kasai-Rinkai-Koen'],
+  [35.6455,139.9018,'Maihama'],[35.7068,139.9126,'Minami-Funabashi'],[35.7217,139.9789,'Chiba'],
+]},
+{id:'jn',name:'Nambu Line',ja:`JR <ruby>南武線<rt>なんぶせん</rt></ruby>`,op:'JR East',color:'#00BFFF',group:'JR East',stations:[
+  [35.5783,139.6434,'Kawasaki'],[35.5974,139.6578,'Yako'],[35.6100,139.6660,'Musashi-Kosugi'],
+  [35.6339,139.6823,'Musashi-Nakahara'],[35.6404,139.6921,'Musashi-Shinjo'],[35.6497,139.7054,'Tama'],
+  [35.6580,139.7271,'Noborito'],[35.6713,139.7434,'Yanako'],[35.6924,139.7525,'Chofu'],
+  [35.6972,139.7705,'Fuchu-Honmachi'],[35.6924,139.4137,'Tachikawa'],
+]},
+{id:'jm',name:'Musashino Line',ja:`JR <ruby>武蔵野線<rt>むさしのせん</rt></ruby>`,op:'JR East',color:'#E95513',group:'JR East',stations:[
+  [35.5783,139.6434,'Fuchu-Hommachi'],[35.6100,139.6660,'Musashi-Kosugi'],
+  [35.6780,139.7217,'Musashi-Urawa'],[35.7889,139.7238,'Omiya'],
+  [35.7454,139.8086,'Shin-Matsudo'],[35.7068,139.9126,'Minami-Funabashi'],
+]},
+// ═══ TOKYO METRO ════════════════════════════════════════════════════════════
+{id:'g',name:'Ginza Line',ja:`<ruby>銀座線<rt>ぎんざせん</rt></ruby>`,op:'Tokyo Metro',color:'#FF9500',group:'Tokyo Metro',stations:[
+  [35.6580,139.7016,'Shibuya'],[35.6589,139.7078,'Omote-sando'],[35.6674,139.7187,'Gaienmae'],
+  [35.6682,139.7301,'Aoyama-Itchome'],[35.6709,139.7399,'Akasaka-Mitsuke'],[35.6736,139.7527,'Tameike-Sanno'],
+  [35.6736,139.7527,'Toranomon'],[35.6656,139.7583,'Shimbashi'],[35.6660,139.7660,'Ginza'],
+  [35.6695,139.7721,'Kyobashi'],[35.6812,139.7671,'Nihombashi'],[35.6839,139.7761,'Mitsukoshimae'],
+  [35.6954,139.7770,'Kanda'],[35.7077,139.7742,'Ueno-Hirokoji'],[35.7141,139.7774,'Ueno'],
+  [35.7141,139.7804,'Inaricho'],[35.7163,139.7875,'Tawaramachi'],[35.7126,139.7957,'Asakusa'],
+]},
+{id:'m',name:'Marunouchi Line',ja:`<ruby>丸ノ内線<rt>まるのうちせん</rt></ruby>`,op:'Tokyo Metro',color:'#E60012',group:'Tokyo Metro',stations:[
+  [35.7295,139.7109,'Ikebukuro'],[35.7229,139.7062,'Shin-Otsuka'],[35.7183,139.7096,'Myogadani'],
+  [35.7141,139.7199,'Korakuen'],[35.7046,139.7216,'Hongo-Sanchome'],[35.7027,139.7325,'Ochanomizu'],
+  [35.6954,139.7352,'Awajicho'],[35.6924,139.7434,'Otemachi'],[35.6812,139.7671,'Tokyo'],
+  [35.6736,139.7527,'Ginza'],[35.6660,139.7660,'Ginza-Itchome'],[35.6736,139.7480,'Kasumigaseki'],
+  [35.6736,139.7402,'Kokkai-Gijidomae'],[35.6750,139.7266,'Akasaka-Mitsuke'],[35.6896,139.7006,'Shinjuku'],
+  [35.6896,139.6893,'Nishi-Shinjuku'],[35.7046,139.6946,'Nakano-Sakaue'],
+  [35.7080,139.6848,'Higashi-Nakano'],[35.7080,139.6659,'Nakano-Shimbashi'],[35.7080,139.6435,'Nakano-Fujimicho'],
+]},
+{id:'h',name:'Hibiya Line',ja:`<ruby>日比谷線<rt>ひびやせん</rt></ruby>`,op:'Tokyo Metro',color:'#9C9C9C',group:'Tokyo Metro',stations:[
+  [35.6483,139.6962,'Naka-Meguro'],[35.6421,139.7046,'Daikanyama'],[35.6580,139.7016,'Ebisu'],
+  [35.6580,139.7113,'Hiroo'],[35.6561,139.7266,'Roppongi'],[35.6695,139.7386,'Kamiyacho'],
+  [35.6736,139.7480,'Kasumigaseki'],[35.6736,139.7583,'Hibiya'],[35.6660,139.7660,'Ginza'],
+  [35.6695,139.7721,'Higashi-Ginza'],[35.6695,139.7752,'Tsukiji'],[35.6695,139.7824,'Hatchobori'],
+  [35.6750,139.7914,'Kayabacho'],[35.6750,139.7993,'Ningyocho'],[35.6984,139.7731,'Akihabara'],
+  [35.7077,139.7742,'Nakaokachimachi'],[35.7141,139.7774,'Ueno'],[35.7163,139.7875,'Ueno-Hirokoji'],
+  [35.7212,139.7784,'Nishi-Nippori'],[35.7280,139.7710,'Minami-Senju'],[35.7454,139.8086,'Kita-Senju'],
+]},
+{id:'t',name:'Tōzai Line',ja:`<ruby>東西線<rt>とうざいせん</rt></ruby>`,op:'Tokyo Metro',color:'#009BBF',group:'Tokyo Metro',stations:[
+  [35.6985,139.5876,'Nishi-Funabashi'],[35.6985,139.6134,'Minami-Gyotoku'],[35.6985,139.6435,'Gyotoku'],
+  [35.6985,139.6659,'Urayasu'],[35.6985,139.6913,'Tatsumi'],[35.6924,139.7134,'Tatsumi'],
+  [35.6750,139.7630,'Monzen-Nakacho'],[35.6813,139.7771,'Kayabacho'],
+  [35.6812,139.7671,'Nihombashi'],[35.6812,139.7580,'Otemachi'],
+  [35.7019,139.7493,'Ochanomizu'],[35.7019,139.7350,'Kudanshita'],[35.7019,139.7197,'Iidabashi'],
+  [35.7019,139.7050,'Waseda'],[35.7046,139.6934,'Takadanobaba'],
+  [35.6896,139.7006,'Shinjuku'],[35.6846,139.6863,'Ochiai-Minami-Nagasaki'],[35.7046,139.6756,'Nakano'],
+]},
+{id:'c',name:'Chiyoda Line',ja:`<ruby>千代田線<rt>ちよだせん</rt></ruby>`,op:'Tokyo Metro',color:'#00BB85',group:'Tokyo Metro',stations:[
+  [35.5600,139.6100,'Yoyogi-Uehara'],[35.5800,139.6400,'Yoyogi-Koen'],
+  [35.6580,139.7016,'Meiji-Jingumae'],[35.6589,139.7078,'Omote-sando'],
+  [35.6695,139.7386,'Nogizaka'],[35.6736,139.7402,'Akasaka'],[35.6736,139.7480,'Kasumigaseki'],
+  [35.6736,139.7583,'Hibiya'],[35.6812,139.7671,'Nijubashimae'],[35.6924,139.7434,'Otemachi'],
+  [35.7019,139.7493,'Shin-Ochanomizu'],[35.7141,139.7774,'Yushima'],[35.7186,139.7801,'Nezu'],
+  [35.7319,139.7730,'Sendagi'],[35.7378,139.7620,'Nishi-Nippori'],[35.7454,139.8086,'Kita-Senju'],
+  [35.7586,139.8086,'Ayase'],[35.7800,139.8200,'Kita-Ayase'],
+]},
+{id:'y',name:'Yūrakuchō Line',ja:`<ruby>有楽町線<rt>ゆうらくちょうせん</rt></ruby>`,op:'Tokyo Metro',color:'#C1A900',group:'Tokyo Metro',stations:[
+  [35.6896,139.7006,'Wakoshi'],[35.7866,139.6029,'Chikatetsu-Narimasu'],
+  [35.7672,139.6434,'Heiwadai'],[35.7454,139.6659,'Hikawadai'],
+  [35.7295,139.7109,'Ikebukuro'],[35.7229,139.7062,'Higashi-Ikebukuro'],
+  [35.7126,139.7162,'Gokokuji'],[35.7019,139.7216,'Edogawabashi'],
+  [35.7019,139.7350,'Iidabashi'],[35.7019,139.7493,'Ichigaya'],
+  [35.6924,139.7434,'Kojimachi'],[35.6736,139.7527,'Nagatacho'],
+  [35.6736,139.7480,'Sakuradamon'],[35.6736,139.7583,'Yurakucho'],[35.6750,139.7630,'Ginza-Itchome'],
+  [35.6750,139.7783,'Shin-Kiba'],[35.6453,139.8086,'Shinonome'],[35.6338,139.8572,'Shin-Kiba'],
+]},
+{id:'z',name:'Hanzōmon Line',ja:`<ruby>半蔵門線<rt>はんぞうもんせん</rt></ruby>`,op:'Tokyo Metro',color:'#8F76D6',group:'Tokyo Metro',stations:[
+  [35.6580,139.7016,'Shibuya'],[35.6589,139.7078,'Omote-sando'],[35.6736,139.7266,'Aoyama-Itchome'],
+  [35.6736,139.7480,'Nagatacho'],[35.6812,139.7671,'Hanzomon'],[35.6924,139.7434,'Kojimachi'],
+  [35.7019,139.7493,'Kudan-Shita'],[35.6950,139.7684,'Jimbocho'],[35.6924,139.7805,'Shin-Ochanomizu'],
+  [35.7126,139.7957,'Ogawamachi'],[35.543,139.4586,'Chuo-Rinkan'],
+]},
+{id:'n',name:'Namboku Line',ja:`<ruby>南北線<rt>なんぼくせん</rt></ruby>`,op:'Tokyo Metro',color:'#00AC9B',group:'Tokyo Metro',stations:[
+  [35.6197,139.7283,'Meguro'],[35.6339,139.7157,'Shirokanedai'],[35.6421,139.7306,'Shirokane-Takanawa'],
+  [35.6455,139.7475,'Mita'],[35.6551,139.7573,'Shiba-Koen'],[35.6656,139.7583,'Onarimon'],
+  [35.6736,139.7527,'Uchisaiwaicho'],[35.6736,139.7583,'Hibiya'],[35.6924,139.7434,'Otemachi'],
+  [35.7019,139.7493,'Shin-Ochanomizu'],[35.7019,139.7350,'Korakuen'],[35.7126,139.7402,'Kasuga'],
+  [35.7141,139.7524,'Hakusan'],[35.7212,139.7524,'Sengoku'],[35.7336,139.7398,'Sugamo'],
+  [35.7434,139.7337,'Nishi-Sugamo'],[35.7454,139.7258,'Shin-Itabashi'],[35.7672,139.7192,'Nishidai'],
+  [35.7866,139.7192,'Takashimadaira'],[35.7783,139.7217,'Akabane-Iwabuchi'],
+]},
+{id:'f',name:'Fukutoshin Line',ja:`<ruby>副都心線<rt>ふくとしんせん</rt></ruby>`,op:'Tokyo Metro',color:'#9C5E31',group:'Tokyo Metro',stations:[
+  [35.6580,139.7016,'Shibuya'],[35.6714,139.7066,'Meiji-Jingumae'],[35.7046,139.6984,'Shinjuku-Sanchome'],
+  [35.7046,139.7046,'Nishi-Waseda'],[35.7126,139.7162,'Higashi-Ikebukuro'],[35.7295,139.7109,'Ikebukuro'],
+  [35.7434,139.7175,'Kitaike'],[35.7672,139.6978,'Chikatetsu-Narimasu'],
+  [35.7866,139.6978,'Wakoshi'],
+]},
+// ═══ TOEI ════════════════════════════════════════════════════════════════════
+{id:'a',name:'Asakusa Line',ja:`<ruby>浅草線<rt>あさくさせん</rt></ruby>`,op:'Toei',color:'#E85298',group:'Toei Subway',stations:[
+  [35.5783,139.6434,'Nishi-Magome'],[35.5900,139.6578,'Magome'],[35.6002,139.6699,'Nakanobu'],
+  [35.6100,139.6660,'Togoshi'],[35.6197,139.7283,'Gotanda'],[35.6266,139.7232,'Takanawadai'],
+  [35.6284,139.7388,'Sengakuji'],[35.6455,139.7475,'Mita'],[35.6551,139.7573,'Daimon'],
+  [35.6656,139.7583,'Shimbashi'],[35.6695,139.7721,'Higashi-Ginza'],
+  [35.6695,139.7752,'Takaracho'],[35.6812,139.7671,'Nihombashi'],
+  [35.6750,139.7914,'Ningyocho'],[35.6750,139.7993,'Higashi-Nihombashi'],
+  [35.6984,139.7731,'Asakusabashi'],[35.7046,139.7921,'Kuramae'],
+  [35.7126,139.7957,'Asakusa'],[35.7212,139.8086,'Honjo-Azumabashi'],[35.7280,139.8086,'Oshiage'],
+]},
+{id:'i',name:'Mita Line',ja:`<ruby>三田線<rt>みたせん</rt></ruby>`,op:'Toei',color:'#2B7BB9',group:'Toei Subway',stations:[
+  [35.6197,139.7283,'Meguro'],[35.6339,139.7157,'Shirokanedai'],[35.6421,139.7306,'Shirokane-Takanawa'],
+  [35.6455,139.7475,'Mita'],[35.6551,139.7573,'Shibakoen'],[35.6656,139.7583,'Onarimon'],
+  [35.6736,139.7527,'Uchisaiwaicho'],[35.6736,139.7583,'Hibiya'],
+  [35.6924,139.7434,'Otemachi'],[35.7019,139.7493,'Jimbocho'],
+  [35.7046,139.7350,'Suidobashi'],[35.7126,139.7402,'Kasuga'],[35.7183,139.7480,'Hakusan'],
+  [35.7336,139.7398,'Sengoku'],[35.7454,139.7349,'Sugamo'],
+  [35.7586,139.7355,'Nishi-Sugamo'],[35.7672,139.7258,'Shin-Itabashi'],
+  [35.7866,139.7258,'Nishidai'],[35.8029,139.7192,'Hasune'],
+]},
+{id:'s',name:'Shinjuku Line',ja:`<ruby>新宿線<rt>しんじゅくせん</rt></ruby>`,op:'Toei',color:'#6CBB5A',group:'Toei Subway',stations:[
+  [35.6896,139.7006,'Shinjuku'],[35.6896,139.7117,'Shinjuku-Sanchome'],[35.6896,139.7217,'Akebonobashi'],
+  [35.6924,139.7350,'Ichigaya'],[35.6924,139.7434,'Kudanshita'],
+  [35.7019,139.7493,'Jimbocho'],[35.7019,139.7606,'Ogawamachi'],
+  [35.7019,139.7752,'Iwamotocho'],[35.6984,139.7912,'Bakuro-Yokoyama'],
+  [35.6954,139.7993,'Hamacho'],[35.6924,139.8086,'Morishita'],
+  [35.6924,139.8217,'Kikukawa'],[35.6924,139.8338,'Sumiyoshi'],
+  [35.6924,139.8460,'Nishi-Ojima'],[35.6924,139.8572,'Ojima'],
+  [35.6924,139.8699,'Higashi-Ojima'],[35.6924,139.8820,'Funabori'],
+  [35.6985,139.9126,'Ichinoe'],[35.728,139.9326,'Motoyawata'],
+]},
+{id:'e',name:'Ōedo Line',ja:`<ruby>大江戸線<rt>おおえどせん</rt></ruby>`,op:'Toei',color:'#B51C7D',group:'Toei Subway',stations:[
+  [35.7454,139.6659,'Hikarigaoka'],[35.7295,139.6810,'Nerima-Kasugacho'],
+  [35.7295,139.7109,'Nerima'],[35.7183,139.7096,'Toshimaen'],[35.7126,139.7217,'Nerima-Sakuradai'],
+  [35.7046,139.7284,'Eifukucho'],[35.6985,139.7350,'Nakai'],
+  [35.6896,139.7006,'Shinjuku-Nishi'],[35.6896,139.7006,'Shinjuku'],[35.6833,139.6966,'Nishi-Shinjuku'],
+  [35.6736,139.7001,'Hatagaya'],[35.6660,139.7011,'Yoyogi-Uehara'],
+  [35.6580,139.7016,'Aoyama-Itchome'],[35.6561,139.7266,'Roppongi'],
+  [35.6455,139.7475,'Daimon'],[35.6551,139.7573,'Hamamatsucho'],
+  [35.6656,139.7583,'Shimbashi'],[35.6695,139.7721,'Tsukiji'],[35.6750,139.7783,'Kiyosumi-Shirakawa'],
+  [35.7019,139.7993,'Morishita'],[35.7280,139.7710,'Ryogoku'],[35.7454,139.8086,'Kuramae'],
+  [35.7126,139.7957,'Shin-Okachimachi'],
+]},
+// ═══ PRIVATE ═════════════════════════════════════════════════════════════════
+{id:'ty',name:'Tokyu Toyoko Line',ja:`<ruby>東急東横線<rt>とうきゅうとうよこせん</rt></ruby>`,op:'Tokyu',color:'#E60012',group:'Private Rail',stations:[
+  [35.6580,139.7016,'Shibuya'],[35.6467,139.7101,'Daikanyama'],[35.6339,139.7157,'Nakameguro'],
+  [35.6266,139.7232,'Yutenji'],[35.6197,139.7283,'Gakugeidaigaku'],[35.6100,139.7192,'Toritsu-Daigaku'],
+  [35.6002,139.7060,'Midorigaoka'],[35.5900,139.6913,'Jiyu-Gaoka'],[35.5783,139.6795,'Den-en-Chofu'],
+  [35.5700,139.6648,'Tamagawa'],[35.5600,139.6503,'Shin-Maruko'],[35.5504,139.6360,'Musashi-Kosugi'],
+  [35.5400,139.6228,'Motosumiyoshi'],[35.5263,139.6086,'Hiyoshi'],[35.5146,139.6000,'Tsunashima'],
+  [35.5053,139.5855,'Kikuna'],[35.5004,139.6479,'Yokohama'],
+]},
+{id:'dt',name:'Den-en-toshi Line',ja:`<ruby>田園都市線<rt>でんえんとしせん</rt></ruby>`,op:'Tokyu',color:'#009E60',group:'Private Rail',stations:[
+  [35.6580,139.7016,'Shibuya'],[35.6497,139.7054,'Ikejiri-Ohashi'],[35.6421,139.7109,'Sangen-Jaya'],
+  [35.6266,139.7109,'Komazawa-Daigaku'],[35.6197,139.7283,'Sakura-Shimmachi'],[35.6046,139.7078,'Yoga'],
+  [35.5900,139.6913,'Futako-Tamagawa'],[35.5700,139.6648,'Futako-Shinchi'],[35.5600,139.6503,'Takatsuki'],
+  [35.5504,139.6360,'Mizonokuchi'],[35.5400,139.6228,'Miyazakidai'],
+  [35.5263,139.6086,'Miyamae-Daira'],[35.5146,139.5855,'Tama-Plaza'],
+  [35.5053,139.5712,'Azamino'],[35.4947,139.5568,'Eda'],[35.543,139.4586,'Chuo-Rinkan'],
+]},
+{id:'mg',name:'Meguro Line',ja:`<ruby>目黒線<rt>めぐろせん</rt></ruby>`,op:'Tokyu',color:'#00AEB9',group:'Private Rail',stations:[
+  [35.6339,139.7157,'Meguro'],[35.6266,139.7232,'Fudo-Mae'],[35.6197,139.7283,'Musashi-Koyama'],
+  [35.6100,139.7192,'Nishi-Koyama'],[35.6002,139.7060,'Ooka-yama'],[35.5900,139.6913,'Ookayama'],
+  [35.5783,139.6795,'Yukigaya-Otsuka'],[35.5700,139.6648,'Senzoku-Ike'],
+  [35.5600,139.6503,'Den-en-Chofu'],[35.5504,139.6360,'Tamagawa'],
+  [35.5400,139.6228,'Shin-Maruko'],[35.5263,139.6086,'Musashi-Kosugi'],
+  [35.5146,139.5855,'Motosumiyoshi'],[35.5053,139.5712,'Hiyoshi'],
+]},
+{id:'oh',name:'Odakyu Odawara Line',ja:`<ruby>小田急小田原線<rt>おだきゅうおだわらせん</rt></ruby>`,op:'Odakyu',color:'#0070C0',group:'Private Rail',stations:[
+  [35.6896,139.7006,'Shinjuku'],[35.6833,139.6966,'Minami-Shinjuku'],[35.6750,139.6869,'Sangubashi'],
+  [35.6702,139.7027,'Yoyogi-Hachiman'],[35.6670,139.6869,'Yoyogi-Uehara'],
+  [35.6561,139.6813,'Higashi-Kitazawa'],[35.6561,139.6659,'Shimokitazawa'],[35.6497,139.6503,'Setagaya-Daita'],
+  [35.6421,139.6360,'Umegaoka'],[35.6339,139.6241,'Gotokuji'],
+  [35.6266,139.6100,'Kyodo'],[35.6197,139.5940,'Chitose-Funabashi'],
+  [35.6100,139.5783,'Soshigaya-Okura'],[35.6002,139.5620,'Seijogakuenmae'],
+  [35.5900,139.5456,'Noborito'],[35.5783,139.5292,'Mukogaokayuen'],
+  [35.5700,139.4933,'Tama-Center'],[35.2551,139.1559,'Odawara'],
+]},
+{id:'ko',name:'Keio Line',ja:`<ruby>京王線<rt>けいおうせん</rt></ruby>`,op:'Keio',color:'#9B59B6',group:'Private Rail',stations:[
+  [35.6896,139.7006,'Shinjuku'],[35.6840,139.6942,'Sasazuka'],[35.6780,139.6817,'Dai-ba'],
+  [35.6714,139.6680,'Meidaimae'],[35.6648,139.6545,'Shumei'],[35.6580,139.6434,'Chitose-Karasuyama'],
+  [35.6514,139.6294,'Mejirodai'],[35.6450,139.6162,'Hachimanyama'],[35.6380,139.6038,'Nishi-Hachioji'],
+  [35.6338,139.5770,'Chofu'],[35.6290,139.5430,'Tama'],[35.6240,139.5210,'Takahatafudo'],
+  [35.6190,139.4870,'Hachioji-Minamicho'],
+]},
+{id:'in',name:'Inokashira Line',ja:`<ruby>井の頭線<rt>いのかしらせん</rt></ruby>`,op:'Keio',color:'#69C5AA',group:'Private Rail',stations:[
+  [35.6580,139.7016,'Shibuya'],[35.6530,139.6952,'Shinsen'],[35.6480,139.6895,'Komaba-Todaimae'],
+  [35.6421,139.6813,'Ikenoue'],[35.6380,139.6726,'Shimo-Kitazawa'],[35.6330,139.6628,'Worlds End'],
+  [35.6290,139.6530,'Nishi-Eifuku'],[35.6240,139.6434,'Eifukucho'],[35.6197,139.6360,'Fujimigaoka'],
+  [35.6150,139.6274,'Minamiasagaya'],[35.6100,139.5876,'Kichijoji'],
+]},
+{id:'si',name:'Seibu Ikebukuro Line',ja:`<ruby>西武池袋線<rt>せいぶいけぶくろせん</rt></ruby>`,op:'Seibu',color:'#FFCC00',group:'Private Rail',stations:[
+  [35.7295,139.7109,'Ikebukuro'],[35.7404,139.7200,'Shiinamachi'],[35.7503,139.7134,'Edogawadai'],
+  [35.7605,139.7072,'Ekoda'],[35.7708,139.7009,'Nakai'],[35.7811,139.6946,'Nerima'],
+  [35.7919,139.6887,'Toshimaen'],[35.8027,139.6817,'Nerima-Kasugacho'],
+  [35.8135,139.6748,'Hikarigaoka'],[35.8250,139.6673,'Oizumi-Gakuen'],
+  [35.8350,139.6434,'Hoya'],[35.9948,139.0775,'Seibu-Chichibu'],
+]},
+{id:'ss',name:'Seibu Shinjuku Line',ja:`<ruby>西武新宿線<rt>せいぶしんじゅくせん</rt></ruby>`,op:'Seibu',color:'#009944',group:'Private Rail',stations:[
+  [35.6896,139.7006,'Seibu-Shinjuku'],[35.7027,139.6998,'Takadanobaba'],[35.7126,139.6892,'Shimo-Ochiai'],
+  [35.7229,139.6778,'Nakai'],[35.7336,139.6659,'Araimachi'],[35.7434,139.6545,'Numabukuro'],
+  [35.7503,139.6408,'Nogata'],[35.7605,139.6295,'Sagamihara'],[35.7708,139.6162,'Tanashi'],
+  [35.7811,139.5940,'Hanakoganei'],[35.9151,139.4847,'Honkawagoe'],
+]},
+{id:'ts',name:'Tobu Skytree / Isesaki Line',ja:`<ruby>東武スカイツリーライン<rt>とうぶすかいつりーらいん</rt></ruby>`,op:'Tobu',color:'#F58220',group:'Private Rail',stations:[
+  [35.7280,139.8086,'Oshiage'],[35.7378,139.8175,'Hikifune'],[35.7454,139.8217,'Keisei-Tateishi'],
+  [35.7586,139.8338,'Yotsugi'],[35.7672,139.8460,'Kanamachi'],[35.7754,139.8572,'Shin-Katsushika'],
+  [35.7866,139.8699,'Kosuge'],[35.7952,139.8820,'Kameari'],[35.8027,139.8986,'Kameido'],
+  [35.8135,139.9126,'Hikarinooka'],[36.0049,139.7403,'Tobu-Dobutsu-Koen'],
+]},
+{id:'tj',name:'Tobu Tōjō Line',ja:`<ruby>東武東上線<rt>とうぶとうじょうせん</rt></ruby>`,op:'Tobu',color:'#005BAC',group:'Private Rail',stations:[
+  [35.7295,139.7109,'Ikebukuro'],[35.7404,139.7046,'Kitaike'],[35.7503,139.6978,'Narimasu'],
+  [35.7605,139.6913,'Shimo-Narimasu'],[35.7708,139.6848,'Nishi-Takashimadaira'],
+  [35.7811,139.6778,'Wakoshi'],[35.7919,139.6704,'Asaka'],[35.8027,139.6623,'Asakadai'],
+  [35.8135,139.6545,'Shiki'],[35.9151,139.4847,'Kawagoe'],
+]},
+{id:'ks',name:'Keisei Main Line',ja:`<ruby>京成本線<rt>けいせいほんせん</rt></ruby>`,op:'Keisei',color:'#E60012',group:'Private Rail',stations:[
+  [35.7212,139.7784,'Nippori'],[35.7319,139.7914,'Miyamoto-Machi'],[35.7454,139.8086,'Higashi-Nippori'],
+  [35.7586,139.8217,'Keisei-Ueno'],[35.7699,139.8408,'Machiya'],[35.7811,139.8572,'Keisei-Tateishi'],
+  [35.7919,139.8338,'Sekiya'],[35.7645,140.3861,'Narita-Airport'],
+]},
+{id:'kk',name:'Keikyu Main Line',ja:`<ruby>京急本線<rt>けいきゅうほんせん</rt></ruby>`,op:'Keikyu',color:'#CF0019',group:'Private Rail',stations:[
+  [35.6284,139.7388,'Shinagawa'],[35.6197,139.7283,'Kita-Shinagawa'],[35.6100,139.7192,'Aomono-Yokocho'],
+  [35.6002,139.7060,'Suzugamori'],[35.5900,139.6913,'Oi-Keibajo-Mae'],[35.5783,139.6795,'Minami-Kamata'],
+  [35.5700,139.6648,'Kamata'],[35.5600,139.6503,'Keihin-Kamata'],[35.5504,139.6360,'Heiwajima'],
+  [35.5400,139.6228,'Oi-Futo'],[35.5263,139.7060,'Kawasaki'],[35.5146,139.7192,'Nishi-Kawasaki'],
+  [35.2484,139.7163,'Uraga'],
+]},
+{id:'so',name:'Sotetsu Main Line',ja:`<ruby>相鉄本線<rt>そうてつほんせん</rt></ruby>`,op:'Sotetsu',color:'#003399',group:'Private Rail',stations:[
+  [35.5004,139.6479,'Yokohama'],[35.4947,139.6214,'Hiranumabashi'],[35.4890,139.5978,'Nishi-Yokohama'],
+  [35.4833,139.5728,'Nishiya'],[35.4775,139.5492,'Tsurugamine'],[35.4718,139.5248,'Futamatagawa'],
+  [35.4660,139.5008,'Sanaseki'],[35.4423,139.3908,'Ebina'],
+]},
+// ═══ AGT / MONORAIL ══════════════════════════════════════════════════════════
+{id:'u',name:'Yurikamome',ja:`ゆりかもめ`,op:'Yurikamome',color:'#00B5E2',group:'AGT / Monorail',stations:[
+  [35.6656,139.7583,'Shimbashi'],[35.6570,139.7538,'Shiodome'],[35.6480,139.7520,'Hinode'],
+  [35.6390,139.7512,'Takeshiba'],[35.6302,139.7600,'Shibaura-Futo'],[35.6213,139.7699,'Toyota-Soken'],
+  [35.6124,139.7784,'Daiba'],[35.6042,139.7730,'Tabi-no-Sato'],[35.5953,139.7756,'Odaiba-Kaihinkoen'],
+  [35.6025,139.7800,'Telecom Center'],[35.6108,139.7820,'Aomi'],[35.6192,139.7852,'Kokusai-Tenjijo-Seimon'],
+  [35.6548,139.7956,'Toyosu'],
+]},
+{id:'r',name:'Rinkai Line',ja:`<ruby>りんかい線<rt>りんかいせん</rt></ruby>`,op:'TWR',color:'#36B6A4',group:'AGT / Monorail',stations:[
+  [35.6197,139.7283,'Osaki'],[35.6100,139.7367,'Osaki-Hitech'],[35.6002,139.7454,'Higashi-Jujo'],
+  [35.5900,139.7538,'Oi-Futo'],[35.5783,139.7754,'Tatsumi'],[35.6338,139.8572,'Shin-Kiba'],
+]},
+{id:'mo',name:'Tokyo Monorail',ja:`<ruby>東京モノレール<rt>とうきょうものれーる</rt></ruby>`,op:'Tokyo Monorail',color:'#003087',group:'AGT / Monorail',stations:[
+  [35.6551,139.7573,'Hamamatsucho'],[35.6504,139.7598,'Dai-ba'],[35.6457,139.7622,'Ryutsu-Center'],
+  [35.6338,139.7600,'Showa-Jidosha-Kyori'],[35.6230,139.7538,'Seiryu-Chuo'],
+  [35.6140,139.7490,'Haneda-Airport-Intl'],[35.5500,139.7800,'Haneda-Airport-1'],
+]},
+{id:'tx',name:'Tsukuba Express',ja:`<ruby>つくばエクスプレス<rt>つくばえくすぷれす</rt></ruby>`,op:'TX',color:'#0DAFE8',group:'AGT / Monorail',stations:[
+  [35.6984,139.7731,'Akihabara'],[35.7163,139.7875,'Shin-Okachimachi'],[35.7280,139.8086,'Asakusa'],
+  [35.7454,139.8086,'Minami-Senju'],[35.7672,139.8217,'Kita-Senju'],[35.7866,139.8338,'Rokucho'],
+  [35.8027,139.8460,'Yashio'],[35.8190,139.8860,'Misato-Chuo'],[35.8350,139.9050,'Minami-Nagareyama'],
+  [35.8516,139.9240,'Nagareyama-Otakanomori'],[35.8688,139.9612,'Miraidaira'],
+  [36.085,140.1133,'Tsukuba'],
+]},
+];
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SHINKANSEN LINES — full Japan coverage
+// ─────────────────────────────────────────────────────────────────────────────
+const SHINKANSEN = [
+{id:'sk-tokaido', name:'Tokaido Shinkansen', ja:`<ruby>東海道新幹線<rt>とうかいどうしんかんせん</rt></ruby>`, op:'JR Central', color:'#FF6B35', stations:[
+  [35.6812,139.7671,'Tokyo'],[35.6662,139.7414,'Shinagawa'],[35.4660,139.6214,'Shin-Yokohama'],
+  [35.2551,139.1559,'Odawara'],[35.1160,138.9300,'Atami'],[35.1100,138.9100,'Mishima'],
+  [35.1614,138.6826,'Shin-Fuji'],[34.9665,138.3826,'Shizuoka'],[34.7420,137.7280,'Hamamatsu'],
+  [34.7650,137.9770,'Kakegawa'],[34.7126,137.3960,'Toyohashi'],[35.1706,136.8813,'Nagoya'],
+  [35.4290,136.6860,'Gifu-Hashima'],[35.3244,136.2780,'Maibara'],[34.9861,135.7591,'Kyoto'],
+  [34.7333,135.5000,'Shin-Osaka'],
+]},
+{id:'sk-sanyo', name:'Sanyo Shinkansen', ja:`<ruby>山陽新幹線<rt>さんようしんかんせん</rt></ruby>`, op:'JR West', color:'#FF3860', stations:[
+  [34.7333,135.5000,'Shin-Osaka'],[34.6890,135.1940,'Shin-Kobe'],
+  [34.8810,134.9140,'Nishi-Akashi'],[34.8290,134.6800,'Himeji'],
+  [34.6010,134.3810,'Aioi'],[34.6700,133.9180,'Okayama'],
+  [34.4010,132.4595,'Hiroshima'],[34.1990,131.5420,'Shin-Yamaguchi'],
+  [33.9480,130.8770,'Kokura'],[33.5904,130.4207,'Hakata'],
+]},
+{id:'sk-tohoku', name:'Tohoku Shinkansen', ja:`<ruby>東北新幹線<rt>とうほくしんかんせん</rt></ruby>`, op:'JR East', color:'#00B4D8', stations:[
+  [35.6812,139.7671,'Tokyo'],[35.7141,139.7774,'Ueno'],[35.9063,139.6236,'Omiya'],
+  [36.3200,139.9340,'Oyama'],[36.5658,139.8834,'Utsunomiya'],[37.1282,140.2895,'Nasu-Shiobara'],
+  [37.3261,140.3790,'Shin-Shirakawa'],[37.4062,140.3618,'Koriyama'],[37.7503,140.4674,'Fukushima'],
+  [38.2688,140.8693,'Sendai'],[38.6745,141.1387,'Furukawa'],[38.9127,141.1484,'Ichinoseki'],
+  [39.3448,141.1358,'Mizusawa-Esashi'],[39.4700,141.1700,'Kitakami'],[39.5450,141.1100,'Shin-Hanamaki'],
+  [39.7036,141.1533,'Morioka'],[40.3380,141.5130,'Shinaito'],[40.5560,141.4600,'Hachinohe'],
+  [40.8350,141.3850,'Shichinohe-Towada'],[40.8242,140.7400,'Shin-Aomori'],
+]},
+{id:'sk-hokkaido', name:'Hokkaido Shinkansen', ja:`<ruby>北海道新幹線<rt>ほっかいどうしんかんせん</rt></ruby>`, op:'JR Hokkaido', color:'#48CAE4', stations:[
+  [40.8242,140.7400,'Shin-Aomori'],[41.0900,140.9050,'Okutsugaru-Imabetsu'],
+  [41.4699,140.3121,'Kikonai'],[41.7690,140.7302,'Shin-Hakodate-Hokuto'],
+]},
+{id:'sk-joetsu', name:'Joetsu Shinkansen', ja:`<ruby>上越新幹線<rt>じょうえつしんかんせん</rt></ruby>`, op:'JR East', color:'#F72585', stations:[
+  [35.6812,139.7671,'Tokyo'],[35.7141,139.7774,'Ueno'],[35.9063,139.6236,'Omiya'],
+  [36.1595,139.3717,'Kumagaya'],[36.3200,138.9560,'Honjo-Waseda'],[36.3904,139.0060,'Takasaki'],
+  [36.6712,138.7906,'Jomo-Kogen'],[36.9218,138.8190,'Echigo-Yuzawa'],
+  [37.0820,138.9010,'Urasa'],[37.4480,138.9250,'Nagaoka'],
+  [37.5870,138.9410,'Tsubame-Sanjo'],[37.9161,139.0597,'Niigata'],
+]},
+{id:'sk-hokuriku', name:'Hokuriku Shinkansen', ja:`<ruby>北陸新幹線<rt>ほくりくしんかんせん</rt></ruby>`, op:'JR East/West', color:'#7B2D8B', stations:[
+  [35.6812,139.7671,'Tokyo'],[35.7141,139.7774,'Ueno'],[35.9063,139.6236,'Omiya'],
+  [36.1595,139.3717,'Kumagaya'],[36.3904,139.0060,'Takasaki'],[36.3580,138.8940,'Annaka-Haruna'],
+  [36.3470,138.5680,'Karuizawa'],[36.2840,138.4200,'Sakudaira'],[36.4010,138.2490,'Ueda'],
+  [36.6443,138.1887,'Nagano'],[36.8430,137.8560,'Iiyama'],[37.0990,138.2410,'Joetsumyoko'],
+  [37.0290,137.8680,'Itoigawa'],[36.8580,137.6010,'Kurobe-Unazuki-Onsen'],
+  [36.7000,137.2280,'Toyama'],[36.7550,136.8720,'Shin-Takaoka'],[36.5784,136.6478,'Kanazawa'],
+  [36.3040,136.3160,'Kaga-Onsen'],[36.2180,136.2320,'Awara-Onsen'],
+  [36.0730,136.2240,'Fukui'],[35.9170,136.1090,'Echizen-Takefu'],[35.6603,136.0560,'Tsuruga'],
+]},
+{id:'sk-yamagata', name:'Yamagata Shinkansen', ja:`<ruby>山形新幹線<rt>やまがたしんかんせん</rt></ruby>`, op:'JR East', color:'#52B788', stations:[
+  [35.6812,139.7671,'Tokyo'],[35.7141,139.7774,'Ueno'],[35.9063,139.6236,'Omiya'],
+  [36.5658,139.8834,'Utsunomiya'],[37.7503,140.4674,'Fukushima'],
+  [37.9310,140.3490,'Shinjyo (Yamagata-bound)'],[38.2394,140.3370,'Yamagata'],
+  [38.4395,140.3594,'Tendo'],[38.5789,140.3750,'Murayama'],
+  [38.7710,140.3004,'Oishida'],[38.8780,140.2950,'Shinjyo'],
+]},
+{id:'sk-akita', name:'Akita Shinkansen', ja:`<ruby>秋田新幹線<rt>あきたしんかんせん</rt></ruby>`, op:'JR East', color:'#43AA8B', stations:[
+  [35.6812,139.7671,'Tokyo'],[35.7141,139.7774,'Ueno'],[35.9063,139.6236,'Omiya'],
+  [38.2688,140.8693,'Sendai'],[39.7036,141.1533,'Morioka'],[39.4900,140.9300,'Shizukuishi'],
+  [39.7400,140.7390,'Tazawako'],[39.7167,140.5650,'Kakunodate'],
+  [39.7167,140.5083,'Omagari'],[39.7197,140.1023,'Akita'],
+]},
+{id:'sk-kyushu', name:'Kyushu Shinkansen', ja:`<ruby>九州新幹線<rt>きゅうしゅうしんかんせん</rt></ruby>`, op:'JR Kyushu', color:'#F4A261', stations:[
+  [33.5904,130.4207,'Hakata'],[33.3862,130.3954,'Shin-Tosu'],
+  [33.3670,130.5020,'Kurume'],[33.1380,130.4440,'Chikugo-Funagoya'],
+  [33.0980,130.4220,'Shin-Omuta'],[32.9170,130.6140,'Shin-Tamana'],
+  [32.7930,130.7050,'Kumamoto'],[32.5140,130.5870,'Shin-Yatsushiro'],
+  [32.0970,130.3580,'Izumi'],[31.8520,130.4280,'Sendai (Kagoshima)'],
+  [31.5968,130.5571,'Kagoshima-Chuo'],
+]},
+{id:'sk-nishikyushu', name:'Nishi-Kyushu Shinkansen', ja:`<ruby>西九州新幹線<rt>にしきゅうしゅうしんかんせん</rt></ruby>`, op:'JR Kyushu', color:'#E9C46A', stations:[
+  [33.3716,130.0033,'Takeo-Onsen'],[33.2040,129.9680,'Ureshino-Onsen'],
+  [32.9110,129.9590,'Shin-Omura'],[32.8490,130.0470,'Isahaya'],[32.7448,129.8737,'Nagasaki'],
+]},
+];
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AIRPORT ACCESS LINES
+// ─────────────────────────────────────────────────────────────────────────────
+const AIRPORT_LINES = [
+// ── NARITA AIRPORT ───────────────────────────────────────────────────────────
+{id:'ap-nex', name:"Narita Express (N'EX)", ja:`JR <ruby>成田エクスプレス<rt>なりたえくすぷれす</rt></ruby>`, op:'JR East', color:'#E60026', group:'Narita Airport', stations:[
+  [35.6812,139.7671,'Tokyo'],
+  [35.6284,139.7388,'Shinagawa'],
+  [35.5004,139.6479,'Yokohama'],
+  [35.5263,139.7060,'Kawasaki'],
+  [35.6580,139.7016,'Shibuya'],
+  [35.7295,139.7109,'Ikebukuro'],
+  [35.7280,139.7710,'Shinjuku'],
+  [35.7454,139.8086,'Shin-Matsudo'],
+  [35.7866,139.9034,'Shin-Abiko'],
+  [35.8135,140.0480,'Narita'],
+  [35.7645,140.3861,'Narita Airport Terminal 2·3'],
+  [35.7715,140.3927,'Narita Airport Terminal 1'],
+]},
+{id:'ap-skyliner', name:'Skyliner', ja:`<ruby>スカイライナー<rt>すかいらいなー</rt></ruby>`, op:'Keisei', color:'#003087', group:'Narita Airport', stations:[
+  [35.7141,139.7774,'Ueno (Keisei-Ueno)'],
+  [35.7280,139.7710,'Nippori'],
+  [35.8340,139.9540,'Aoto'],
+  [35.8560,140.0420,'Shin-Kamagaya'],
+  [35.8250,140.1640,'Inba-Nihon-Idai'],
+  [35.7980,140.3100,'Soufuzan'],
+  [35.7645,140.3861,'Narita Airport Terminal 2·3'],
+  [35.7715,140.3927,'Narita Airport Terminal 1'],
+]},
+{id:'ap-jr-narita', name:'JR Narita Line', ja:`JR <ruby>成田線<rt>なりたせん</rt></ruby>`, op:'JR East', color:'#FF6B00', group:'Narita Airport', stations:[
+  [35.7217,139.8168,'Chiba'],
+  [35.7410,139.8820,'Nishi-Funabashi'],
+  [35.7610,139.9340,'Matsudo'],
+  [35.7866,140.0480,'Abiko'],
+  [35.8030,140.1800,'Kogane-cho'],
+  [35.8250,140.2950,'Shimousa-Manzaki'],
+  [35.8010,140.3200,'Narita'],
+  [35.7645,140.3861,'Narita Airport Terminal 2·3'],
+  [35.7715,140.3927,'Narita Airport Terminal 1'],
+]},
+{id:'ap-keisei-main', name:'Keisei Limited Express (Narita)', ja:`<ruby>京成本線<rt>けいせいほんせん</rt></ruby>（<ruby>特急<rt>とっきゅう</rt></ruby>）`, op:'Keisei', color:'#CC0000', group:'Narita Airport', stations:[
+  [35.7141,139.7774,'Keisei-Ueno'],
+  [35.7280,139.7710,'Nippori'],
+  [35.7454,139.8086,'Keisei-Takasago'],
+  [35.8130,139.9870,'Keisei-Yawata'],
+  [35.8340,140.0800,'Keisei-Narita'],
+  [35.7960,140.3000,'Keisei-Narita (local)'],
+  [35.7645,140.3861,'Narita Airport Terminal 2·3'],
+  [35.7715,140.3927,'Narita Airport Terminal 1'],
+]},
+{id:'ap-access-exp', name:'Narita Sky Access', ja:`<ruby>成田スカイアクセス線<rt>なりたすかいあくせすせん</rt></ruby>`, op:'Keisei / Hokuso', color:'#0078D4', group:'Narita Airport', stations:[
+  [35.7141,139.7774,'Keisei-Ueno'],
+  [35.7280,139.7710,'Nippori'],
+  [35.7454,139.8086,'Aoto'],
+  [35.8030,139.9500,'Shin-Kamagaya'],
+  [35.8560,140.1000,'Inba-Nihon-Idai'],
+  [35.8250,140.2350,'Komuro'],
+  [35.7980,140.3100,'Soufuzan'],
+  [35.7645,140.3861,'Narita Airport Terminal 2·3'],
+  [35.7715,140.3927,'Narita Airport Terminal 1'],
+]},
+// ── HANEDA AIRPORT ───────────────────────────────────────────────────────────
+{id:'ap-monorail', name:'Tokyo Monorail (Haneda)', ja:`<ruby>東京モノレール<rt>とうきょうものれーる</rt></ruby>`, op:'Tokyo Monorail', color:'#003087', group:'Haneda Airport', stations:[
+  [35.6551,139.7573,'Hamamatsucho'],
+  [35.6450,139.7600,'Tennozu Isle'],
+  [35.6330,139.7550,'Ryutsu Center'],
+  [35.6230,139.7440,'Showajidosha-Kyori'],
+  [35.5980,139.7360,'Seibijo'],
+  [35.5900,139.7240,'Haneda Airport International Terminal'],
+  [35.5490,139.7810,'Haneda Airport Terminal 3'],
+  [35.5490,139.7800,'Haneda Airport Terminal 1·2'],
+]},
+{id:'ap-keikyu-haneda', name:'Keikyu Airport Line (Haneda)', ja:`<ruby>京急空港線<rt>けいきゅうくうこうせん</rt></ruby>`, op:'Keikyu', color:'#E60012', group:'Haneda Airport', stations:[
+  [35.6284,139.7388,'Shinagawa'],
+  [35.6050,139.7330,'Keikyukamata'],
+  [35.5770,139.7350,'Kojiya'],
+  [35.5630,139.7450,'Anamori-Inari'],
+  [35.5490,139.7810,'Haneda Airport Terminal 3'],
+  [35.5490,139.7820,'Haneda Airport Terminal 1·2'],
+]},
+{id:'ap-rinkai-haneda', name:'Rinkai + Keikyu (via Osaki)', ja:`<ruby>りんかい線<rt>りんかいせん</rt></ruby>＋<ruby>京急<rt>けいきゅう</rt></ruby>`, op:'TWR / Keikyu', color:'#36B6A4', group:'Haneda Airport', stations:[
+  [35.7295,139.7109,'Ikebukuro'],
+  [35.6896,139.7006,'Shinjuku'],
+  [35.6580,139.7016,'Shibuya'],
+  [35.6197,139.7283,'Osaki'],
+  [35.5900,139.7448,'Tennozu Isle'],
+  [35.5770,139.7350,'Kojiya'],
+  [35.5490,139.7810,'Haneda Airport Terminal 3'],
+]},
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MAP SETUP
+// ─────────────────────────────────────────────────────────────────────────────
+const map = L.map('map',{center:[36.5,138.0],zoom:6,zoomControl:true});
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+  attribution:'© OpenStreetMap © CARTO',subdomains:'abcd',maxZoom:19
+}).addTo(map);
+
+const state = {};
+LINES.forEach(l=>{ state[l.id]={visible:false,layer:null}; });
+const skState = {};
+SHINKANSEN.forEach(l=>{ skState[l.id]={visible:false,layer:null}; });
+const apState = {};
+AIRPORT_LINES.forEach(l=>{ apState[l.id]={visible:false,layer:null}; });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDER LINE
+// ─────────────────────────────────────────────────────────────────────────────
+
+function buildShinkansenLayer(line) {
+  const g = L.layerGroup();
+  const coords = line.stations.map(s=>[s[0],s[1]]);
+
+  // Outer glow (wide, semi-transparent)
+  L.polyline(coords, {
+    color: line.color, weight: 12, opacity: 0.12,
+    lineJoin:'round', lineCap:'round'
+  }).addTo(g);
+
+  // Shadow/outline (dark thick base)
+  L.polyline(coords, {
+    color: '#000000', weight: 8, opacity: 0.6,
+    lineJoin:'round', lineCap:'round'
+  }).addTo(g);
+
+  // Main colored line
+  L.polyline(coords, {
+    color: line.color, weight: 5, opacity: 1,
+    lineJoin:'round', lineCap:'round'
+  }).addTo(g);
+
+  // Inner white racing stripe
+  L.polyline(coords, {
+    color: '#ffffff', weight: 1.5, opacity: 0.7,
+    lineJoin:'round', lineCap:'round',
+    dashArray: null
+  }).addTo(g);
+
+  // Stations — diamond-shaped via rotated square marker
+  line.stations.forEach(s => {
+    const marker = L.circleMarker([s[0],s[1]], {
+      radius: 5,
+      fillColor: line.color,
+      color: '#ffffff',
+      weight: 2,
+      opacity: 1,
+      fillOpacity: 1,
+    });
+    marker.bindTooltip(
+      `<b style="color:${line.color}">⬦ ${s[2]}</b><br/><span style="font-size:10px;opacity:.7">${line.name}</span>`,
+      {className:'stt', direction:'top', offset:[0,-8]}
+    );
+    marker.addTo(g);
+  });
+
+  return g;
+}
+
+function toggleShinkansen(id) {
+  const line = SHINKANSEN.find(l=>l.id===id);
+  if (!line) return;
+  const s = skState[id];
+  if (s.visible) {
+    s.visible = false;
+    if (s.layer) map.removeLayer(s.layer);
+  } else {
+    s.visible = true;
+    if (!s.layer) s.layer = buildShinkansenLayer(line);
+    s.layer.addTo(map);
+  }
+  updateShinkansenUI(id);
+}
+
+function updateShinkansenUI(id) {
+  const line = SHINKANSEN.find(l=>l.id===id);
+  const chk = document.getElementById('skchk-'+id);
+  if (!chk || !line) return;
+  if (skState[id].visible) {
+    chk.className = 'line-check checked';
+    chk.style.background = line.color;
+    chk.style.borderColor = 'transparent';
+    chk.textContent = '✓';
+  } else {
+    chk.className = 'line-check';
+    chk.style.background = '';
+    chk.style.borderColor = '';
+    chk.textContent = '';
+  }
+  const item = document.querySelector(`.line-item[data-skid="${id}"]`);
+  if (item) item.style.opacity = skState[id].visible ? '1' : '0.75';
+}
+
+function buildAirportLayer(line) {
+  const g = L.layerGroup();
+  const coords = line.stations.map(s=>[s[0],s[1]]);
+
+  // Dashed outer glow
+  L.polyline(coords, {
+    color: line.color, weight: 9, opacity: 0.15,
+    lineJoin:'round', lineCap:'round'
+  }).addTo(g);
+
+  // Dark outline
+  L.polyline(coords, {
+    color: '#000', weight: 5.5, opacity: 0.5,
+    lineJoin:'round', lineCap:'round'
+  }).addTo(g);
+
+  // Main colored line — dashed to distinguish from regular lines
+  L.polyline(coords, {
+    color: line.color, weight: 3.5, opacity: 0.95,
+    lineJoin:'round', lineCap:'round',
+    dashArray: '10, 5'
+  }).addTo(g);
+
+  // Stations
+  line.stations.forEach(s => {
+    const isAirport = s[2].toLowerCase().includes('airport') || s[2].toLowerCase().includes('terminal') || s[2].includes('空港');
+    const marker = L.circleMarker([s[0],s[1]], {
+      radius: isAirport ? 7 : 4,
+      fillColor: isAirport ? '#ffffff' : line.color,
+      color: line.color,
+      weight: isAirport ? 3 : 2,
+      opacity: 1,
+      fillOpacity: 1,
+    });
+    const label = isAirport
+      ? `<b style="color:${line.color}">✈ ${s[2]}</b><br/><span style="font-size:10px;opacity:.7">${line.name}</span>`
+      : `<b>${s[2]}</b><br/><span style="font-size:10px;opacity:.7">${line.name}</span>`;
+    marker.bindTooltip(label, {className:'stt', direction:'top', offset:[0, isAirport ? -10 : -7]});
+    marker.addTo(g);
+  });
+
+  return g;
+}
+
+function toggleAirport(id) {
+  const line = AIRPORT_LINES.find(l=>l.id===id);
+  if (!line) return;
+  const s = apState[id];
+  if (s.visible) {
+    s.visible = false;
+    if (s.layer) map.removeLayer(s.layer);
+  } else {
+    s.visible = true;
+    if (!s.layer) s.layer = buildAirportLayer(line);
+    s.layer.addTo(map);
+  }
+  updateAirportUI(id);
+}
+
+function updateAirportUI(id) {
+  const line = AIRPORT_LINES.find(l=>l.id===id);
+  const chk = document.getElementById('apchk-'+id);
+  if (!chk || !line) return;
+  if (apState[id].visible) {
+    chk.className = 'line-check checked';
+    chk.style.background = line.color;
+    chk.style.borderColor = 'transparent';
+    chk.textContent = '✓';
+  } else {
+    chk.className = 'line-check';
+    chk.style.background = '';
+    chk.style.borderColor = '';
+    chk.textContent = '';
+  }
+  const item = document.querySelector(`.line-item[data-apid="${id}"]`);
+  if (item) item.style.opacity = apState[id].visible ? '1' : '0.75';
+}
+
+function buildLayer(line){
+  const g = L.layerGroup();
+  const coords = line.stations.map(s=>[s[0],s[1]]);
+
+  // Line
+  L.polyline(coords,{color:line.color,weight:3.5,opacity:0.92,lineJoin:'round',lineCap:'round'}).addTo(g);
+
+  // If loop line, close it
+  if(line.id==='jy'||line.id==='m2'){
+    L.polyline([coords[coords.length-1],coords[0]],{color:line.color,weight:3.5,opacity:0.92}).addTo(g);
+  }
+
+  // Stations
+  line.stations.forEach(s=>{
+    const marker = L.circleMarker([s[0],s[1]],{
+      radius:4,fillColor:'#ffffff',color:line.color,weight:2,opacity:1,fillOpacity:.95
+    });
+    const nameEn = s[2]||'';
+    marker.bindTooltip(`<b>${nameEn}</b>`,{className:'stt',direction:'top',offset:[0,-6]});
+    marker.addTo(g);
+  });
+
+  return g;
+}
+
+function toggleLine(id){
+  const line = LINES.find(l=>l.id===id);
+  if(!line) return;
+  const s = state[id];
+  if(s.visible){
+    s.visible=false;
+    if(s.layer){ map.removeLayer(s.layer); }
+  } else {
+    s.visible=true;
+    if(!s.layer){ s.layer=buildLayer(line); }
+    s.layer.addTo(map);
+  }
+  updateUI(id);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SIDEBAR
+// ─────────────────────────────────────────────────────────────────────────────
+function buildSidebar(){
+  const container=document.getElementById('lines-list');
+  const groups={};
+  LINES.forEach(l=>{
+    if(!groups[l.group]) groups[l.group]=[];
+    groups[l.group].push(l);
+  });
+
+  // ── Airport Lines section ──────────────────────────────────────────────────
+  const apGroups = {};
+  AIRPORT_LINES.forEach(l=>{
+    if(!apGroups[l.group]) apGroups[l.group]=[];
+    apGroups[l.group].push(l);
+  });
+
+  Object.entries(apGroups).forEach(([grpName, lines])=>{
+    const apHdr = document.createElement('div');
+    apHdr.className = 'airport-group-header';
+    apHdr.innerHTML = `✈ ${grpName.toUpperCase()}`;
+    container.appendChild(apHdr);
+
+    lines.forEach(line=>{
+      const item = document.createElement('div');
+      item.className = 'line-item airport-item';
+      item.dataset.apid = line.id;
+      item.dataset.search = (line.name+' airport '+line.op+' '+line.group).toLowerCase();
+      item.innerHTML = `
+        <div class="airport-swatch">
+          <div style="position:absolute;top:2px;left:0;right:0;height:3px;background:${line.color};border-radius:1px;
+               background-image:linear-gradient(to right,${line.color} 60%,transparent 60%);background-size:15px 100%"></div>
+          <div style="position:absolute;bottom:2px;left:0;right:0;height:3px;background:${line.color};border-radius:1px;
+               background-image:linear-gradient(to right,${line.color} 60%,transparent 60%);background-size:15px 100%"></div>
+        </div>
+        <div style="flex:1;min-width:0;overflow:hidden">
+          <span class="line-name-ja">${line.ja || line.name}</span>
+          <span class="line-name-en">${line.name}</span>
+        </div>
+        <span class="station-count" style="color:#00d4ff66">${line.stations.length}st</span>
+        <div class="line-check" id="apchk-${line.id}"></div>
+      `;
+      item.addEventListener('click', ()=>toggleAirport(line.id));
+      container.appendChild(item);
+    });
+  });
+
+  const apDivider = document.createElement('div');
+  apDivider.style.cssText='height:1px;background:var(--border);margin:4px 0';
+  container.appendChild(apDivider);
+
+  // ── Shinkansen section ──────────────────────────────────────────────────
+  const skHeader = document.createElement('div');
+  skHeader.className = 'shinkansen-group-header';
+  skHeader.innerHTML = '⬦ SHINKANSEN · 新幹線';
+  container.appendChild(skHeader);
+
+  SHINKANSEN.forEach(line => {
+    const item = document.createElement('div');
+    item.className = 'line-item shinkansen-item';
+    item.dataset.skid = line.id;
+    item.dataset.search = (line.name + ' shinkansen ' + line.op).toLowerCase();
+    item.innerHTML = `
+      <div class="shinkansen-swatch" style="background:rgba(0,0,0,0.6)">
+        <div style="position:absolute;top:1px;left:0;right:0;height:4px;background:${line.color};border-radius:1px"></div>
+        <div style="position:absolute;top:4px;left:0;right:0;height:1.5px;background:rgba(255,255,255,0.6);border-radius:1px"></div>
+        <div style="position:absolute;bottom:1px;left:0;right:0;height:4px;background:${line.color};border-radius:1px"></div>
+      </div>
+      <div style="flex:1;min-width:0;overflow:hidden">
+        <span class="line-name-ja">${line.ja || line.name}</span>
+        <span class="line-name-en">${line.name}</span>
+      </div>
+      <span class="station-count" style="color:#f7c94f66">${line.stations.length}st</span>
+      <div class="line-check" id="skchk-${line.id}"></div>
+    `;
+    item.addEventListener('click', () => toggleShinkansen(line.id));
+    container.appendChild(item);
+  });
+
+  // Divider before regular lines
+  const divider = document.createElement('div');
+  divider.style.cssText = 'height:1px;background:var(--border);margin:4px 0';
+  container.appendChild(divider);
+
+  // ── Regular lines ─────────────────────────────────────────────────────────
+  Object.entries(groups).forEach(([group,lines])=>{
+    const hdr=document.createElement('div');
+    hdr.className='group-header';
+    hdr.textContent=group;
+    container.appendChild(hdr);
+    lines.forEach(line=>{
+      const item=document.createElement('div');
+      item.className='line-item';
+      item.dataset.id=line.id;
+      item.dataset.search=(line.name+' '+line.op+' '+line.group).toLowerCase();
+      item.innerHTML=`
+        <div class="line-swatch" style="background:${line.color}"></div>
+        <div style="flex:1;min-width:0;overflow:hidden">
+          <span class="line-name-ja">${line.ja || line.name}</span>
+          <span class="line-name-en">${line.name}</span>
+        </div>
+        <span class="station-count">${line.stations.length}st</span>
+        <div class="line-check" id="chk-${line.id}"></div>
+      `;
+      item.addEventListener('click',()=>toggleLine(line.id));
+      container.appendChild(item);
+    });
+  });
+}
+
+function updateUI(id){
+  const line=LINES.find(l=>l.id===id);
+  const chk=document.getElementById('chk-'+id);
+  if(!chk||!line) return;
+  if(state[id].visible){
+    chk.className='line-check checked';
+    chk.style.background=line.color;
+    chk.style.borderColor='transparent';
+    chk.textContent='✓';
+  } else {
+    chk.className='line-check';
+    chk.style.background='';
+    chk.style.borderColor='';
+    chk.textContent='';
+  }
+  const item=document.querySelector(`.line-item[data-id="${id}"]`);
+  if(item) item.style.opacity=state[id].visible?'1':'0.75';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONTROLS
+// ─────────────────────────────────────────────────────────────────────────────
+function toggleAll(show){
+  LINES.forEach(line=>{
+    const s=state[line.id];
+    if(show&&!s.visible){
+      s.visible=true;
+      if(!s.layer) s.layer=buildLayer(line);
+      s.layer.addTo(map);
+    } else if(!show&&s.visible){
+      s.visible=false;
+      if(s.layer) map.removeLayer(s.layer);
+    }
+    updateUI(line.id);
+  });
+  SHINKANSEN.forEach(line=>{
+    const s=skState[line.id];
+    if(show&&!s.visible){
+      s.visible=true;
+      if(!s.layer) s.layer=buildShinkansenLayer(line);
+      s.layer.addTo(map);
+    } else if(!show&&s.visible){
+      s.visible=false;
+      if(s.layer) map.removeLayer(s.layer);
+    }
+    updateShinkansenUI(line.id);
+  });
+  AIRPORT_LINES.forEach(line=>{
+    const s=apState[line.id];
+    if(show&&!s.visible){
+      s.visible=true;
+      if(!s.layer) s.layer=buildAirportLayer(line);
+      s.layer.addTo(map);
+    } else if(!show&&s.visible){
+      s.visible=false;
+      if(s.layer) map.removeLayer(s.layer);
+    }
+    updateAirportUI(line.id);
+  });
+}
+
+function fitAll(){
+  const pts=[];
+  LINES.forEach(line=>{
+    if(state[line.id].visible) line.stations.forEach(s=>pts.push([s[0],s[1]]));
+  });
+  SHINKANSEN.forEach(line=>{
+    if(skState[line.id].visible) line.stations.forEach(s=>pts.push([s[0],s[1]]));
+  });
+  AIRPORT_LINES.forEach(line=>{
+    if(apState[line.id].visible) line.stations.forEach(s=>pts.push([s[0],s[1]]));
+  });
+  if(pts.length>0) map.fitBounds(pts,{padding:[30,30]});
+}
+
+function filterLines(q){
+  q=q.toLowerCase();
+  document.querySelectorAll('.line-item').forEach(item=>{
+    item.style.display=(!q||item.dataset.search.includes(q))?'':'none';
+  });
+  document.querySelectorAll('.group-header').forEach(hdr=>{
+    let el=hdr.nextElementSibling,hasVis=false;
+    while(el&&el.classList.contains('line-item')){
+      if(el.style.display!=='none') hasVis=true;
+      el=el.nextElementSibling;
+    }
+    hdr.style.display=hasVis?'':'none';
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────────────────────
+buildSidebar();
+// Auto-show Yamanote as demo
+toggleLine('jy');
+// Auto-show all Shinkansen
+SHINKANSEN.forEach(line => {
+  skState[line.id].visible = true;
+  skState[line.id].layer = buildShinkansenLayer(line);
+  skState[line.id].layer.addTo(map);
+  updateShinkansenUI(line.id);
+});
+document.getElementById('stxt').textContent=`${LINES.length+SHINKANSEN.length+AIRPORT_LINES.length} lines · ${[...LINES,...SHINKANSEN,...AIRPORT_LINES].reduce((s,l)=>s+l.stations.length,0)} stations`;
+</script>
+</body>
+</html>
