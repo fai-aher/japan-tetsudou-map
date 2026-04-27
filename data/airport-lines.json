@@ -1,0 +1,417 @@
+[
+  {
+    "id": "ap-nex",
+    "name": "Narita Express (N'EX)",
+    "ja": "JR <ruby>成田エクスプレス<rt>なりたえくすぷれす</rt></ruby>",
+    "op": "JR East",
+    "color": "#E60026",
+    "group": "Narita Airport",
+    "stations": [
+      [
+        35.6812,
+        139.7671,
+        "Tokyo"
+      ],
+      [
+        35.6284,
+        139.7388,
+        "Shinagawa"
+      ],
+      [
+        35.5004,
+        139.6479,
+        "Yokohama"
+      ],
+      [
+        35.5263,
+        139.706,
+        "Kawasaki"
+      ],
+      [
+        35.658,
+        139.7016,
+        "Shibuya"
+      ],
+      [
+        35.7295,
+        139.7109,
+        "Ikebukuro"
+      ],
+      [
+        35.728,
+        139.771,
+        "Shinjuku"
+      ],
+      [
+        35.7454,
+        139.8086,
+        "Shin-Matsudo"
+      ],
+      [
+        35.7866,
+        139.9034,
+        "Shin-Abiko"
+      ],
+      [
+        35.8135,
+        140.048,
+        "Narita"
+      ],
+      [
+        35.7645,
+        140.3861,
+        "Narita Airport Terminal 2·3"
+      ],
+      [
+        35.7715,
+        140.3927,
+        "Narita Airport Terminal 1"
+      ]
+    ]
+  },
+  {
+    "id": "ap-skyliner",
+    "name": "Skyliner",
+    "ja": "<ruby>スカイライナー<rt>すかいらいなー</rt></ruby>",
+    "op": "Keisei",
+    "color": "#003087",
+    "group": "Narita Airport",
+    "stations": [
+      [
+        35.7141,
+        139.7774,
+        "Ueno (Keisei-Ueno)"
+      ],
+      [
+        35.728,
+        139.771,
+        "Nippori"
+      ],
+      [
+        35.834,
+        139.954,
+        "Aoto"
+      ],
+      [
+        35.856,
+        140.042,
+        "Shin-Kamagaya"
+      ],
+      [
+        35.825,
+        140.164,
+        "Inba-Nihon-Idai"
+      ],
+      [
+        35.798,
+        140.31,
+        "Soufuzan"
+      ],
+      [
+        35.7645,
+        140.3861,
+        "Narita Airport Terminal 2·3"
+      ],
+      [
+        35.7715,
+        140.3927,
+        "Narita Airport Terminal 1"
+      ]
+    ]
+  },
+  {
+    "id": "ap-jr-narita",
+    "name": "JR Narita Line",
+    "ja": "JR <ruby>成田線<rt>なりたせん</rt></ruby>",
+    "op": "JR East",
+    "color": "#FF6B00",
+    "group": "Narita Airport",
+    "stations": [
+      [
+        35.7217,
+        139.8168,
+        "Chiba"
+      ],
+      [
+        35.741,
+        139.882,
+        "Nishi-Funabashi"
+      ],
+      [
+        35.761,
+        139.934,
+        "Matsudo"
+      ],
+      [
+        35.7866,
+        140.048,
+        "Abiko"
+      ],
+      [
+        35.803,
+        140.18,
+        "Kogane-cho"
+      ],
+      [
+        35.825,
+        140.295,
+        "Shimousa-Manzaki"
+      ],
+      [
+        35.801,
+        140.32,
+        "Narita"
+      ],
+      [
+        35.7645,
+        140.3861,
+        "Narita Airport Terminal 2·3"
+      ],
+      [
+        35.7715,
+        140.3927,
+        "Narita Airport Terminal 1"
+      ]
+    ]
+  },
+  {
+    "id": "ap-keisei-main",
+    "name": "Keisei Limited Express (Narita)",
+    "ja": "<ruby>京成本線<rt>けいせいほんせん</rt></ruby>（<ruby>特急<rt>とっきゅう</rt></ruby>）",
+    "op": "Keisei",
+    "color": "#CC0000",
+    "group": "Narita Airport",
+    "stations": [
+      [
+        35.7141,
+        139.7774,
+        "Keisei-Ueno"
+      ],
+      [
+        35.728,
+        139.771,
+        "Nippori"
+      ],
+      [
+        35.7454,
+        139.8086,
+        "Keisei-Takasago"
+      ],
+      [
+        35.813,
+        139.987,
+        "Keisei-Yawata"
+      ],
+      [
+        35.834,
+        140.08,
+        "Keisei-Narita"
+      ],
+      [
+        35.796,
+        140.3,
+        "Keisei-Narita (local)"
+      ],
+      [
+        35.7645,
+        140.3861,
+        "Narita Airport Terminal 2·3"
+      ],
+      [
+        35.7715,
+        140.3927,
+        "Narita Airport Terminal 1"
+      ]
+    ]
+  },
+  {
+    "id": "ap-access-exp",
+    "name": "Narita Sky Access",
+    "ja": "<ruby>成田スカイアクセス線<rt>なりたすかいあくせすせん</rt></ruby>",
+    "op": "Keisei / Hokuso",
+    "color": "#0078D4",
+    "group": "Narita Airport",
+    "stations": [
+      [
+        35.7141,
+        139.7774,
+        "Keisei-Ueno"
+      ],
+      [
+        35.728,
+        139.771,
+        "Nippori"
+      ],
+      [
+        35.7454,
+        139.8086,
+        "Aoto"
+      ],
+      [
+        35.803,
+        139.95,
+        "Shin-Kamagaya"
+      ],
+      [
+        35.856,
+        140.1,
+        "Inba-Nihon-Idai"
+      ],
+      [
+        35.825,
+        140.235,
+        "Komuro"
+      ],
+      [
+        35.798,
+        140.31,
+        "Soufuzan"
+      ],
+      [
+        35.7645,
+        140.3861,
+        "Narita Airport Terminal 2·3"
+      ],
+      [
+        35.7715,
+        140.3927,
+        "Narita Airport Terminal 1"
+      ]
+    ]
+  },
+  {
+    "id": "ap-monorail",
+    "name": "Tokyo Monorail (Haneda)",
+    "ja": "<ruby>東京モノレール<rt>とうきょうものれーる</rt></ruby>",
+    "op": "Tokyo Monorail",
+    "color": "#003087",
+    "group": "Haneda Airport",
+    "stations": [
+      [
+        35.6551,
+        139.7573,
+        "Hamamatsucho"
+      ],
+      [
+        35.645,
+        139.76,
+        "Tennozu Isle"
+      ],
+      [
+        35.633,
+        139.755,
+        "Ryutsu Center"
+      ],
+      [
+        35.623,
+        139.744,
+        "Showajidosha-Kyori"
+      ],
+      [
+        35.598,
+        139.736,
+        "Seibijo"
+      ],
+      [
+        35.59,
+        139.724,
+        "Haneda Airport International Terminal"
+      ],
+      [
+        35.549,
+        139.781,
+        "Haneda Airport Terminal 3"
+      ],
+      [
+        35.549,
+        139.78,
+        "Haneda Airport Terminal 1·2"
+      ]
+    ]
+  },
+  {
+    "id": "ap-keikyu-haneda",
+    "name": "Keikyu Airport Line (Haneda)",
+    "ja": "<ruby>京急空港線<rt>けいきゅうくうこうせん</rt></ruby>",
+    "op": "Keikyu",
+    "color": "#E60012",
+    "group": "Haneda Airport",
+    "stations": [
+      [
+        35.6284,
+        139.7388,
+        "Shinagawa"
+      ],
+      [
+        35.605,
+        139.733,
+        "Keikyukamata"
+      ],
+      [
+        35.577,
+        139.735,
+        "Kojiya"
+      ],
+      [
+        35.563,
+        139.745,
+        "Anamori-Inari"
+      ],
+      [
+        35.549,
+        139.781,
+        "Haneda Airport Terminal 3"
+      ],
+      [
+        35.549,
+        139.782,
+        "Haneda Airport Terminal 1·2"
+      ]
+    ]
+  },
+  {
+    "id": "ap-rinkai-haneda",
+    "name": "Rinkai + Keikyu (via Osaki)",
+    "ja": "<ruby>りんかい線<rt>りんかいせん</rt></ruby>＋<ruby>京急<rt>けいきゅう</rt></ruby>",
+    "op": "TWR / Keikyu",
+    "color": "#36B6A4",
+    "group": "Haneda Airport",
+    "stations": [
+      [
+        35.7295,
+        139.7109,
+        "Ikebukuro"
+      ],
+      [
+        35.6896,
+        139.7006,
+        "Shinjuku"
+      ],
+      [
+        35.658,
+        139.7016,
+        "Shibuya"
+      ],
+      [
+        35.6197,
+        139.7283,
+        "Osaki"
+      ],
+      [
+        35.59,
+        139.7448,
+        "Tennozu Isle"
+      ],
+      [
+        35.577,
+        139.735,
+        "Kojiya"
+      ],
+      [
+        35.549,
+        139.781,
+        "Haneda Airport Terminal 3"
+      ]
+    ]
+  }
+]
